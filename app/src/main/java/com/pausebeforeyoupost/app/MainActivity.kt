@@ -2,6 +2,8 @@ package com.pausebeforeyoupost.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -12,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -244,6 +247,8 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                 }
             }
         }
+        if (receipt != null) EvidenceUploadPanel(receipt!!)
+
         Button(
             onClick = {
                 val chosen = selectedCategory ?: return@Button
@@ -269,6 +274,51 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
             else Text("Submit anonymous report")
         }
         Text("For immediate danger, contact emergency services or a trusted person. This app is not an emergency response service.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+
+@Composable
+private fun EvidenceUploadPanel(receipt: SubmissionReceipt) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf<android.net.Uri?>(null) }
+    var uploading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        selected = uri
+        message = if (uri != null) "File selected. Tap upload to attach it to this report." else null
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Attach evidence", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("Photos, screenshots, videos or PDF files. Maximum 100 MB per file. Do not upload intimate images or child sexual exploitation material.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (selected == null) "Choose evidence file" else "Choose a different file")
+            }
+            if (message != null) Text(message!!, color = Teal, fontSize = 12.sp)
+            Button(
+                enabled = selected != null && !uploading,
+                onClick = {
+                    val uri = selected ?: return@Button
+                    uploading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            val name = ReportApi.uploadEvidence(context, receipt.referenceCode, receipt.trackingCode, uri)
+                            message = "Uploaded securely: $name"
+                            selected = null
+                        } catch (e: Exception) {
+                            message = e.message ?: "Evidence upload failed."
+                        } finally { uploading = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text("Upload evidence")
+            }
+        }
     }
 }
 
