@@ -7,11 +7,11 @@ The dashboard is a Vite static site in this directory. It uses Supabase Auth for
 Create a Vercel project from this GitHub repository:
 - Root Directory: `dashboard`
 - Framework: Vite
-- Install Command: `npm install`
+- Install Command: `npm ci`
 - Build Command: `npm run build`
 - Output Directory: `dist`
 
-The dashboard currently has the Supabase project URL and publishable key in `index.html`. These are public client values, not secrets. Never add a service-role key to this directory.
+The Supabase SDK is installed from npm and bundled by Vite; the app does not rely on a third-party CDN script loading at runtime. The project URL and publishable key are in `src/main.js`. These are public client values, not secrets. Never add a service-role key to this directory.
 
 ## Create the first moderator
 

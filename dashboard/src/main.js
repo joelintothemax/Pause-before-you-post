@@ -1,10 +1,11 @@
 import { safeHttpsUrl } from "./security.js";
+import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = "https://pimkmtudpdqunflyfrac.supabase.co";
 const SUPABASE_KEY = "sb_publishable_akqxl8cDFy_-kN74bkhN1A_sqfZtVyT";
 const MODERATOR_API = `${SUPABASE_URL}/functions/v1/moderator-api`;
 const STATUS_OPTIONS = ["submitted", "under_review", "action_required", "resolved", "closed"];
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const byId = (id) => document.getElementById(id);
 let selectedReportId = null;
 
