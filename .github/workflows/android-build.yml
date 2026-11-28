@@ -1,4 +1,4 @@
-name: Android build
+name: Android and dashboard build
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  assemble:
+  android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -24,3 +24,27 @@ jobs:
           gradle-version: "8.13"
       - name: Assemble debug APK
         run: gradle --no-daemon assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pause-before-you-post-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  moderator-dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dashboard dependencies
+        run: npm install
+      - name: Build moderator dashboard
+        run: npm run build
