@@ -1,0 +1,90 @@
+package com.pausebeforeyoupost.app
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class ReportCategory(val id: String, val area: String, val label: String)
+data class SubmissionReceipt(val referenceCode: String, val trackingCode: String, val warning: String)
+data class TrackingResult(val referenceCode: String, val status: String, val submittedAt: String, val updates: List<String>)
+
+object ReportApi {
+    private const val BASE_URL = "https://pimkmtudpdqunflyfrac.supabase.co"
+    private const val PUBLISHABLE_KEY = "sb_publishable_akqxl8cDFy_-kN74bkhN1A_sqfZtVyT"
+
+    private suspend fun post(body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        val connection = (URL("$BASE_URL/functions/v1/anonymous-reports").openConnection() as HttpURLConnection)
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("apikey", PUBLISHABLE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer $PUBLISHABLE_KEY")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val json = JSONObject(response)
+            if (status !in 200..299) {
+                throw IllegalStateException(json.optString("error", "Request failed ($status)."))
+            }
+            json
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun categories(): List<ReportCategory> {
+        val response = post(JSONObject().put("action", "categories"))
+        val rows: JSONArray = response.optJSONArray("categories") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            ReportCategory(
+                id = row.optString("id"),
+                area = row.optString("area"),
+                label = row.optString("label")
+            )
+        }
+    }
+
+    suspend fun submit(area: String, categoryId: String, description: String): SubmissionReceipt {
+        val response = post(
+            JSONObject()
+                .put("action", "submit")
+                .put("area", area)
+                .put("category_id", categoryId)
+                .put("description", description)
+                .put("urgency", "normal")
+        )
+        return SubmissionReceipt(
+            referenceCode = response.getString("reference_code"),
+            trackingCode = response.getString("tracking_code"),
+            warning = response.optString("warning")
+        )
+    }
+
+    suspend fun track(referenceCode: String, trackingCode: String): TrackingResult {
+        val response = post(
+            JSONObject()
+                .put("action", "track")
+                .put("reference_code", referenceCode)
+                .put("tracking_code", trackingCode)
+        )
+        val updatesJson = response.optJSONArray("updates") ?: JSONArray()
+        val updates = (0 until updatesJson.length()).mapNotNull { index ->
+            val item = updatesJson.optJSONObject(index) ?: return@mapNotNull null
+            item.optString("public_message").takeIf { it.isNotBlank() }
+        }
+        return TrackingResult(
+            referenceCode = response.optString("reference_code"),
+            status = response.optString("status"),
+            submittedAt = response.optString("submitted_at"),
+            updates = updates
+        )
+    }
+}
