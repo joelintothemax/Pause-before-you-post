@@ -123,4 +123,9 @@ object ReportApi {
         post(JSONObject().put("action","message_send").put("reference_code",reference).put("tracking_code",trackingCode).put("message",message))
     }
 
+
+    suspend fun addEvidenceLink(reference: String, trackingCode: String, link: String, label: String) {
+        post(JSONObject().put("action","link_add").put("reference_code",reference).put("tracking_code",trackingCode).put("url",link.trim()).put("label",label.trim()))
+    }
+
 }
