@@ -113,4 +113,14 @@ object ReportApi {
         filename
     }
 
+
+    suspend fun messages(reference: String, trackingCode: String): List<Pair<String,String>> {
+        val response=post(JSONObject().put("action","message_list").put("reference_code",reference).put("tracking_code",trackingCode))
+        val rows=response.optJSONArray("messages") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { it.optString("sender_kind") to it.optString("message") } }
+    }
+    suspend fun sendMessage(reference: String, trackingCode: String, message: String) {
+        post(JSONObject().put("action","message_send").put("reference_code",reference).put("tracking_code",trackingCode).put("message",message))
+    }
+
 }
