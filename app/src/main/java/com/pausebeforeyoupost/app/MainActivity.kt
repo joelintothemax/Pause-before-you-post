@@ -330,6 +330,9 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<TrackingResult?>(null) }
+    var messages by remember { mutableStateOf<List<Pair<String,String>>>(emptyList()) }
+    var draftMessage by remember { mutableStateOf("") }
+    var messagingBusy by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Track a report", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -357,6 +360,7 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
                 scope.launch {
                     try {
                         result = ReportApi.track(reference.trim(), code.trim())
+                        messages = ReportApi.messages(reference.trim(), code.trim())
                     } catch (e: Exception) {
                         error = e.message ?: "Could not find that report."
                     } finally {
@@ -380,6 +384,30 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+            if (result != null) {
+                Text("Private conversation", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Messages are visible only to you and authorised moderators.", color = Muted, fontSize = 12.sp)
+                messages.forEach { (sender, message) ->
+                    Card(colors = CardDefaults.cardColors(containerColor = if (sender == "reporter") Color(0xFFEEECFF) else Color(0xFFF0F2F7))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(if (sender == "reporter") "You" else "Moderation team", color = Muted, fontSize = 11.sp)
+                            Text(message, color = Ink)
+                        }
+                    }
+                }
+                OutlinedTextField(value = draftMessage, onValueChange = { draftMessage = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, label = { Text("Send a private message") })
+                Button(enabled = draftMessage.isNotBlank() && !messagingBusy, onClick = {
+                    messagingBusy = true
+                    scope.launch {
+                        try {
+                            ReportApi.sendMessage(reference.trim(), code.trim(), draftMessage.trim())
+                            draftMessage = ""
+                            messages = ReportApi.messages(reference.trim(), code.trim())
+                        } catch (e: Exception) { error = e.message ?: "Could not send message." }
+                        finally { messagingBusy = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (messagingBusy) "Sending…" else "Send message") }
+            }
     }
 }
 
