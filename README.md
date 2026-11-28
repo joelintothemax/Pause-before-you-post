@@ -5,7 +5,8 @@ Android-first anonymous incident reporting platform for Nigeria.
 ## Implemented
 - Kotlin + Jetpack Compose Android application.
 - Anonymous report submission and report tracking using a one-time secret.
-- Private Supabase Storage evidence uploads using short-lived signed upload URLs.
+- Private Supabase Storage evidence uploads for photos, screenshots, videos and PDFs using short-lived signed upload URLs.
+- HTTPS evidence-link submissions with moderator approval/rejection.
 - Evidence upload completion verification against stored object size and MIME metadata.
 - Uploaded evidence is quarantined by default; only safeguarding leads and administrators can approve/reject it.
 - Anonymous two-way reporter/moderator messaging.
