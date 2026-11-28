@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF17243A)
 private val Purple = Color(0xFF6558D3)
@@ -81,11 +82,7 @@ private fun PauseApp() {
                     modifier = Modifier.padding(padding),
                     initialArea = reportArea
                 )
-                Screen.TRACK -> InfoScreen(
-                    Modifier.padding(padding),
-                    "Track a report",
-                    "Use the report reference and private tracking code you received after submitting. Tracking will be connected when the secure backend is configured."
-                )
+                Screen.TRACK -> TrackScreen(Modifier.padding(padding))
                 Screen.LEARN -> InfoScreen(
                     Modifier.padding(padding),
                     "Learn and stay safe",
@@ -94,7 +91,7 @@ private fun PauseApp() {
                 Screen.HELP -> InfoScreen(
                     Modifier.padding(padding),
                     "Help and urgent support",
-                    "If you are in immediate danger, contact appropriate local emergency services or a trusted adult. Submitting a report here does not automatically contact emergency services."
+                    "If you are in immediate danger, contact appropriate local emergency services or a trusted adult. This app is not an emergency response service and does not automatically contact emergency services."
                 )
             }
         }
@@ -122,11 +119,8 @@ private fun HomeScreen(
                 Text("Speak up. Stay safe.", color = Muted, fontSize = 12.sp)
             }
         }
-
         Column(
-            Modifier.fillMaxWidth()
-                .background(Ink, RoundedCornerShape(26.dp))
-                .padding(22.dp),
+            Modifier.fillMaxWidth().background(Ink, RoundedCornerShape(26.dp)).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Your voice matters.", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
@@ -139,29 +133,22 @@ private fun HomeScreen(
                     color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
-
         Text("What would you like to report?", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         ReportChoice(
-            title = "Something at school",
-            subtitle = "Bullying, harassment, threats or misconduct",
-            icon = Icons.Default.School,
-            tint = Purple,
-            onClick = { onReport(ReportArea.SCHOOL) }
-        )
+            "Something at school", "Bullying, harassment, threats or misconduct",
+            Icons.Default.School, Purple
+        ) { onReport(ReportArea.SCHOOL) }
         ReportChoice(
-            title = "Something on social media",
-            subtitle = "Cyberbullying, impersonation, blackmail or abuse",
-            icon = Icons.Default.PhoneAndroid,
-            tint = Teal,
-            onClick = { onReport(ReportArea.SOCIAL) }
-        )
+            "Something on social media", "Cyberbullying, impersonation, blackmail or abuse",
+            Icons.Default.PhoneAndroid, Teal
+        ) { onReport(ReportArea.SOCIAL) }
         OutlinedButton(onClick = onTrack, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Icon(Icons.Default.Search, null)
             Spacer(Modifier.width(8.dp))
             Text("Track an existing report")
         }
         Text(
-            "You do not need to create an account. Read the privacy information before submitting.",
+            "No account is needed. Your tracking code is private: keep it safe.",
             color = Muted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }
@@ -169,9 +156,11 @@ private fun HomeScreen(
 
 @Composable
 private fun ReportChoice(
-    title: String, subtitle: String,
+    title: String,
+    subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color, onClick: () -> Unit
+    tint: Color,
+    onClick: () -> Unit
 ) {
     Card(onClick = onClick, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -190,49 +179,157 @@ private fun ReportChoice(
 
 @Composable
 private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea) {
+    val scope = rememberCoroutineScope()
     var area by remember(initialArea) { mutableStateOf(initialArea) }
-    var category by remember { mutableStateOf("") }
+    var categories by remember { mutableStateOf<List<ReportCategory>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf<ReportCategory?>(null) }
     var description by remember { mutableStateOf("") }
-    val schoolCategories = listOf("Bullying", "Harassment", "Threats or violence", "Discrimination", "Misconduct", "Other")
-    val socialCategories = listOf("Cyberbullying", "Online harassment", "Impersonation", "Blackmail or threats", "Scams", "Non-consensual image sharing", "Other")
+    var loadingCategories by remember { mutableStateOf(true) }
+    var submitting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var receipt by remember { mutableStateOf<SubmissionReceipt?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            categories = ReportApi.categories()
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load report categories."
+        } finally {
+            loadingCategories = false
+        }
+    }
+
+    val areaKey = if (area == ReportArea.SCHOOL) "school" else "social_media"
+    val visibleCategories = categories.filter { it.area == areaKey }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Text("Make a report", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("You can submit without creating an account.", color = Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = area == ReportArea.SCHOOL, onClick = { area = ReportArea.SCHOOL; category = "" }, label = { Text("School") })
-            FilterChip(selected = area == ReportArea.SOCIAL, onClick = { area = ReportArea.SOCIAL; category = "" }, label = { Text("Social media") })
+            FilterChip(selected = area == ReportArea.SCHOOL, onClick = { area = ReportArea.SCHOOL; selectedCategory = null; receipt = null }, label = { Text("School") })
+            FilterChip(selected = area == ReportArea.SOCIAL, onClick = { area = ReportArea.SOCIAL; selectedCategory = null; receipt = null }, label = { Text("Social media") })
         }
         Text("What happened?", color = Ink, fontWeight = FontWeight.Bold)
-        (if (area == ReportArea.SCHOOL) schoolCategories else socialCategories).forEach {
-            FilterChip(selected = category == it, onClick = { category = it }, label = { Text(it) })
+        if (loadingCategories) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        } else {
+            visibleCategories.forEach { item ->
+                FilterChip(
+                    selected = selectedCategory?.id == item.id,
+                    onClick = { selectedCategory = item; error = null },
+                    label = { Text(item.label) }
+                )
+            }
+            if (visibleCategories.isEmpty()) Text("No categories are available right now.", color = Muted)
         }
         Text("Describe the incident", color = Ink, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = description,
-            onValueChange = { description = it },
+            onValueChange = { description = it; receipt = null },
             modifier = Modifier.fillMaxWidth(),
             minLines = 5,
-            placeholder = { Text("Tell us what happened. Avoid including your own name or contact details if you want to remain anonymous.") }
+            placeholder = { Text("Tell us what happened. Avoid including your name or contact details if you want to remain anonymous.") }
         )
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Evidence (optional)", color = Ink, fontWeight = FontWeight.Bold)
-                Text("Photos, screenshots, videos and links will be supported. Secure upload is not enabled in this preview.", color = Muted, fontSize = 12.sp)
-                OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.AttachFile, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add evidence — coming next")
+        Text("Please provide at least 20 characters. Do not include identifying details unless they are necessary to explain the incident.", color = Muted, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Color(0xFFB3261E), fontSize = 13.sp)
+        if (receipt != null) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Report submitted", color = Teal, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Reference code", color = Muted, fontSize = 12.sp)
+                    Text(receipt!!.referenceCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Private tracking code — save this now", color = Muted, fontSize = 12.sp)
+                    Text(receipt!!.trackingCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(receipt!!.warning, color = Color(0xFF9B4B35), fontSize = 12.sp)
                 }
             }
         }
         Button(
-            onClick = { },
-            enabled = false,
+            onClick = {
+                val chosen = selectedCategory ?: return@Button
+                submitting = true
+                error = null
+                scope.launch {
+                    try {
+                        receipt = ReportApi.submit(areaKey, chosen.id, description.trim())
+                        description = ""
+                        selectedCategory = null
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not submit the report."
+                    } finally {
+                        submitting = false
+                    }
+                }
+            },
+            enabled = !submitting && !loadingCategories && selectedCategory != null && description.trim().length >= 20,
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(15.dp)
-        ) { Text("Submit report — backend setup pending") }
-        Text("Do not use this preview for real or urgent reports. Report submission is not connected yet.", color = Color(0xFF9B4B35), fontSize = 12.sp)
+        ) {
+            if (submitting) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+            else Text("Submit anonymous report")
+        }
+        Text("For immediate danger, contact emergency services or a trusted person. This app is not an emergency response service.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun TrackScreen(modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    var reference by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<TrackingResult?>(null) }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Track a report", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Enter the reference and private tracking code shown when you submitted your report.", color = Muted)
+        OutlinedTextField(
+            value = reference,
+            onValueChange = { reference = it.uppercase(); result = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Report reference") },
+            placeholder = { Text("PBP-1234567890ABCDEF") }
+        )
+        OutlinedTextField(
+            value = code,
+            onValueChange = { code = it.lowercase(); result = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Private tracking code") }
+        )
+        if (error != null) Text(error!!, color = Color(0xFFB3261E), fontSize = 13.sp)
+        Button(
+            onClick = {
+                loading = true
+                error = null
+                scope.launch {
+                    try {
+                        result = ReportApi.track(reference.trim(), code.trim())
+                    } catch (e: Exception) {
+                        error = e.message ?: "Could not find that report."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            enabled = !loading && reference.isNotBlank() && code.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            if (loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White)
+            else Text("Check report status")
+        }
+        result?.let { report ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(report.referenceCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Status: " + report.status.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Teal, fontWeight = FontWeight.Bold)
+                    if (report.updates.isEmpty()) Text("There are no public updates yet.", color = Muted, fontSize = 13.sp)
+                    report.updates.forEach { Text("• $it", color = Ink, fontSize = 13.sp) }
+                }
+            }
+        }
     }
 }
 
