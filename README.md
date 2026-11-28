@@ -2,43 +2,41 @@
 
 Android-first anonymous incident reporting platform for Nigeria.
 
-## Current implementation
-- Native Android app built with Kotlin and Jetpack Compose.
-- Anonymous report submission through a Supabase Edge Function.
-- Categories are loaded from the Supabase database.
-- A report reference and a separate one-time tracking secret are issued on submission.
-- Report status and public updates can be checked using both credentials.
-- The tracking secret is stored only as a SHA-256 hash in the database.
-- Submission and tracking requests have server-side rate limits.
-- Report tables remain protected by RLS; the Android app does not query them directly.
+## Implemented
+- Kotlin + Jetpack Compose Android application.
+- Anonymous report submission and report tracking using a one-time secret.
+- Private Supabase Storage evidence uploads using short-lived signed upload URLs.
+- Evidence upload completion verification against stored object size and MIME metadata.
+- Uploaded evidence is quarantined by default; only safeguarding leads and administrators can approve/reject it.
+- Anonymous two-way reporter/moderator messaging.
+- Staff-only moderator API using Supabase Auth sessions and an explicit active moderator allowlist.
+- Moderator dashboard source in `dashboard/` for deployment as a Vercel Vite site.
+- Status updates, public reporter updates, internal notes and audit events.
+- Server-side rate limiting and private report tables with RLS.
 
 ## Backend
 - Supabase project: `pimkmtudpdqunflyfrac`
-- Edge Function: `anonymous-reports`
-- Function URL: `https://pimkmtudpdqunflyfrac.supabase.co/functions/v1/anonymous-reports`
-- Storage bucket: `report-evidence` (private; upload flow is not connected yet)
+- Reporter function: `anonymous-reports`
+- Moderator function: `moderator-api`
+- Storage bucket: `report-evidence` (private)
+- Service-role key remains server-side and must never be placed in Android or dashboard code.
 
-The Android app contains only the Supabase URL and publishable key. The service-role/secret key stays on the server and must never be added to the Android project.
+## Build Android
+Open the repository in Android Studio with JDK 17 and Android SDK 36. The CI workflow runs `gradle --no-daemon assembleDebug`. A Gradle wrapper is not yet committed.
 
-## Build
-1. Open this repository in Android Studio.
-2. Install Android SDK 35 and use JDK 17.
-3. Allow Gradle sync.
-4. Run the app on an emulator or Android device with internet access.
+## Deploy moderator dashboard
+Follow [dashboard/README.md](dashboard/README.md). Vercel project root must be `dashboard`, build command `npm run build`, output `dist`. Create the Vercel project and configure GitHub integration from an account with permission to the Vercel team.
 
-The repository currently does not include a Gradle wrapper. Android Studio may prompt you to generate/use one.
+## Moderator provisioning
+Create staff accounts in Supabase Auth, then add their Auth UID to `public.moderators`. The first trusted safeguarding owner should be the only initial administrator. See dashboard README for SQL.
 
-## Not yet implemented
-- Evidence uploads and secure signed download access.
-- Anonymous two-way messaging.
-- Moderator web dashboard and staff authentication.
-- Safeguarding triage workflow and operational escalation.
-- Automated tests, device testing and production release hardening.
+## Known limitations — do not launch with real sensitive reports yet
+- Physical-device testing and full end-to-end tests have not been completed.
+- No automated malware scanning, file sanitisation, or illegal-content detection. Evidence is quarantined pending manual review.
+- No automated expiry/deletion job for abandoned pending uploads or retention policy enforcement yet.
+- No formal safeguarding escalation rota, emergency response operation, privacy notice, DPIA or legal sign-off yet.
+- Dashboard deployment and initial moderator account provisioning are pending.
+- Supabase security advisor reports the deliberate default-deny RLS setup as tables with no policies. This is intentional because all reporter access is mediated by Edge Functions; review this architecture before changing any policy.
+- The app is not an emergency response service. Do not use it as the sole response to immediate danger.
 
-## Safety and privacy
-This is not an emergency response service. Do not use it as the sole response to immediate danger.
-Anonymity is not absolute: network infrastructure may process technical metadata. The app avoids asking
-for reporter identity, but users should avoid including identifying details in their report unless needed.
-
-Do not use the current preview for real-world launch until the safeguarding process, privacy notice,
-retention policy, moderator access controls, evidence scanning and legal review are complete.
+Anonymity is not absolute: network infrastructure may process technical metadata. Avoid collecting names or contact details unless essential to the incident response.
