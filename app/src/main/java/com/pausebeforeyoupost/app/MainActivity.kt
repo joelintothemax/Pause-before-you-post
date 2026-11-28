@@ -285,6 +285,9 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt) {
     var selected by remember { mutableStateOf<android.net.Uri?>(null) }
     var uploading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var evidenceLink by remember { mutableStateOf("") }
+    var linkLabel by remember { mutableStateOf("") }
+    var savingLink by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         selected = uri
         message = if (uri != null) "File selected. Tap upload to attach it to this report." else null
@@ -297,6 +300,23 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt) {
                 Text(if (selected == null) "Choose evidence file" else "Choose a different file")
             }
             if (message != null) Text(message!!, color = Teal, fontSize = 12.sp)
+            Divider()
+            Text("Or add an evidence link", color = Ink, fontWeight = FontWeight.Bold)
+            OutlinedTextField(value = evidenceLink, onValueChange = { evidenceLink = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS link") }, placeholder = { Text("https://…") })
+            OutlinedTextField(value = linkLabel, onValueChange = { linkLabel = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Optional label") })
+            Button(enabled = evidenceLink.startsWith("https://") && !savingLink, onClick = {
+                savingLink = true
+                message = null
+                scope.launch {
+                    try {
+                        ReportApi.addEvidenceLink(receipt.referenceCode, receipt.trackingCode, evidenceLink, linkLabel)
+                        evidenceLink = ""
+                        linkLabel = ""
+                        message = "Evidence link submitted for moderator review."
+                    } catch (e: Exception) { message = e.message ?: "Could not save evidence link." }
+                    finally { savingLink = false }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (savingLink) "Saving link…" else "Submit evidence link") }
             Button(
                 enabled = selected != null && !uploading,
                 onClick = {
