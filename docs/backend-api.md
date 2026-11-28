@@ -1,20 +1,31 @@
 # Backend API and security
 
-## Anonymous Edge Function
+## Scope and verification status
+
+The Android app and moderator dashboard are configured to call Supabase Edge Functions in project `pimkmtudpdqunflyfrac`. This repository contains the clients but does not contain the Edge Function implementation or database migrations. The request shapes below are read from the current client code; they are not proof that the deployed handlers enforce the documented security controls. Verify the deployed functions, database policies, and Storage configuration before using real reports.
+
+The Supabase project could not be inspected from the connected account during this review. Do not treat historical security statements in this document as a substitute for checking the live configuration.
+
+## Anonymous reporter API
 
 Endpoint:
+
 `POST https://pimkmtudpdqunflyfrac.supabase.co/functions/v1/anonymous-reports`
 
 Requests include the Supabase publishable key in `apikey` and `Authorization` headers. No reporter account is required.
 
 ### Load categories
+
 ```json
 { "action": "categories" }
 ```
 
-Returns active category IDs, areas and labels.
+The client expects category IDs, areas, and labels in the response.
 
-### Submit
+### Submit and track
+
+The client sends `submit` with `area`, `category_id`, `description`, and `urgency`; the response is expected to contain a `reference_code` and a one-time `tracking_code`. `track` sends both values and expects report status and public updates.
+
 ```json
 {
   "action": "submit",
@@ -25,9 +36,6 @@ Returns active category IDs, areas and labels.
 }
 ```
 
-Returns a reference code and a high-entropy tracking code. The tracking code is returned once only. The database stores its SHA-256 hash, not the raw code. Save both values securely.
-
-### Track
 ```json
 {
   "action": "track",
@@ -36,15 +44,30 @@ Returns a reference code and a high-entropy tracking code. The tracking code is 
 }
 ```
 
-Returns report status and public updates only. Internal moderator notes are never returned.
+### Evidence and messages
 
-## Rate limiting
-The database has a server-only rate-limit table and an atomic Postgres function. Requests are keyed using an HMAC of the gateway-provided client address; the raw address is not stored. Current limits are 5 submissions and 20 tracking attempts per 15-minute window per fingerprint. The function fails closed if the rate-limit check fails.
+The Android client sends `evidence_prepare` with `reference_code`, `tracking_code`, `file_name`, `content_type`, and `byte_size`. It expects a `signed_url` and `path`, uploads the file with HTTP `PUT`, then sends `evidence_complete` with the same credentials and `path`. Short URL expiry and access restrictions must be verified on the server.
 
-## Security boundaries
-- Edge Function uses the Supabase server credential; never place it in Android.
-- Edge Function JWT gateway verification is disabled because the reporter is anonymous. The function validates every action and rate-limits submission and tracking.
-- Public RLS policies are not granted on report data tables.
-- Evidence bucket is private; upload authorization is not yet implemented.
-- CORS currently permits all origins because the Android app is a native client. Restrict origins when a web client is introduced.
-- This implementation is a development integration, not a production safeguarding certification.
+The client also sends `link_add` with `reference_code`, `tracking_code`, an evidence `url`, and `label`; `message_list` with the two report credentials; and `message_send` with those credentials and a `message`.
+
+These actions describe only what the client requests. The deployed function must independently verify the tracking secret, enforce request and file limits, validate MIME and actual object metadata, constrain storage paths, keep evidence private/quarantined, and validate evidence links as absolute HTTPS URLs. The dashboard now refuses to create clickable links unless they use HTTPS, but this client-side check is not a replacement for server-side validation.
+
+## Moderator API
+
+Endpoint:
+
+`POST https://pimkmtudpdqunflyfrac.supabase.co/functions/v1/moderator-api`
+
+The dashboard sends the publishable key in `apikey` and the signed-in staff member's Supabase access token in `Authorization: Bearer …`. Client actions currently include `me`, `list`, `detail`, `update`, `message_send`, `evidence_review`, and `link_review`.
+
+The deployed function must authorize every action against an active moderator record and the required role, validate report IDs and state transitions, keep internal notes private to staff, and audit status, message, evidence, and link actions. The browser must never receive the service-role key.
+
+## Required deployment checks
+
+- Restrict browser CORS to the exact deployed moderator dashboard origins. The Android app is a native client and does not require browser CORS; a wildcard policy is not an appropriate production allowlist.
+- Keep report and evidence data private by default. Anonymous reporter access should go through the Edge Functions, not direct table reads.
+- Confirm the tracking token is high-entropy, returned once, and stored only as a strong hash; apply server-side rate limits and fail closed if those checks fail.
+- Issue short-lived signed Storage URLs only after report-credential or staff-role authorization. Enforce upload size, content type, path, and completion checks on the server.
+- Quarantine uploads. Establish controlled malware scanning, image metadata handling, staff access procedures, and retention/deletion rules before real reports are accepted.
+
+Earlier project notes describe rate limits, hashed tracking tokens, RLS, and audit logging, but the relevant server implementation is not versioned here and could not be independently checked in this review. This remains a development integration, not a production safeguarding certification.

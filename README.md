@@ -2,25 +2,19 @@
 
 Android-first anonymous incident reporting platform for Nigeria.
 
-## Implemented
+## Client and dashboard
 - Kotlin + Jetpack Compose Android application.
-- Anonymous report submission and report tracking using a one-time secret.
-- Private Supabase Storage evidence uploads for photos, screenshots, videos and PDFs using short-lived signed upload URLs.
-- HTTPS evidence-link submissions with moderator approval/rejection.
-- Evidence upload completion verification against stored object size and MIME metadata.
-- Uploaded evidence is quarantined by default; only safeguarding leads and administrators can approve/reject it.
-- Anonymous two-way reporter/moderator messaging.
-- Staff-only moderator API using Supabase Auth sessions and an explicit active moderator allowlist.
-- Moderator dashboard source in `dashboard/` for deployment as a Vercel Vite site.
-- Status updates, public reporter updates, internal notes and audit events.
-- Server-side rate limiting and private report tables with RLS.
+- Android client flows for anonymous report submission and tracking, evidence and evidence-link requests, and reporter messaging.
+- Moderator dashboard source in `dashboard/`, using Supabase Auth and requesting report review, status, evidence, link and messaging actions from its configured Edge Function.
+- Dashboard responses are rendered with DOM text APIs; clickable evidence links are restricted to HTTPS URLs.
+- These bullets describe behavior visible in this repository. They do not confirm that the remote Supabase functions, database, policies, or Storage controls are deployed or secure.
 
 ## Backend
-- Supabase project: `pimkmtudpdqunflyfrac`
-- Reporter function: `anonymous-reports`
-- Moderator function: `moderator-api`
-- Storage bucket: `report-evidence` (private)
-- Service-role key remains server-side and must never be placed in Android or dashboard code.
+- The Android and dashboard clients are configured for Supabase project `pimkmtudpdqunflyfrac` and request the `anonymous-reports` and `moderator-api` Edge Functions.
+- The configured project and function names are client settings, not confirmation of current deployment state.
+- Never place a Supabase service-role key in Android or dashboard code; if used, it must be restricted to trusted server-side code.
+
+**Backend verification limitation:** Supabase Edge Function source and database migrations are not included in this repository. The Android and dashboard sources document the client request flows, but cannot prove that the deployed handlers, RLS policies, Storage rules, or moderation checks enforce the intended controls. Verify the live backend before using real reports; see [backend API and security](docs/backend-api.md).
 
 ## Build Android
 Open the repository in Android Studio with JDK 17 and Android SDK 36. The CI workflow runs `gradle --no-daemon assembleDebug`. A Gradle wrapper is not yet committed.
@@ -37,7 +31,7 @@ Create staff accounts in Supabase Auth, then add their Auth UID to `public.moder
 - No automated expiry/deletion job for abandoned pending uploads or retention policy enforcement yet.
 - No formal safeguarding escalation rota, emergency response operation, privacy notice, DPIA or legal sign-off yet.
 - Dashboard deployment and initial moderator account provisioning are pending.
-- Supabase security advisor reports the deliberate default-deny RLS setup as tables with no policies. This is intentional because all reporter access is mediated by Edge Functions; review this architecture before changing any policy.
+- Live Supabase configuration was not accessible for verification during this review; historical notes about RLS, rate limits, audit logging, or Storage controls must not be treated as current facts.
 - The app is not an emergency response service. Do not use it as the sole response to immediate danger.
 
 Anonymity is not absolute: network infrastructure may process technical metadata. Avoid collecting names or contact details unless essential to the incident response.

@@ -49,6 +49,8 @@ jobs:
         with:
           node-version: "22"
       - name: Install dashboard dependencies
-        run: npm install
+        run: npm ci
+      - name: Test moderator dashboard security helpers
+        run: npm test
       - name: Build moderator dashboard
         run: npm run build
