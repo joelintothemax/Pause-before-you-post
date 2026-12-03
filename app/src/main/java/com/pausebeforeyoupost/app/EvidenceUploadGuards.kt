@@ -15,7 +15,9 @@ internal fun copyEvidenceWithinLimit(input: InputStream, output: OutputStream, m
         val count = input.read(buffer)
         if (count < 0) return copied
         if (count == 0) continue
-        if (copied > maxBytes - count) {
+        val remaining = maxBytes - copied
+        if (count.toLong() > remaining) {
+            if (remaining > 0L) output.write(buffer, 0, remaining.toInt())
             throw IllegalArgumentException("Evidence file exceeds the allowed size limit.")
         }
         output.write(buffer, 0, count)
