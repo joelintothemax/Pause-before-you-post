@@ -289,7 +289,7 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                     }
                 }
             },
-            enabled = !submitting && categoriesLoaded && !loadingCategories && selectedCategory != null && description.trim().length >= 20,
+            enabled = canSubmitReport(categoriesLoaded, loadingCategories, submitting, selectedCategory != null, description.trim().length),
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(15.dp)
         ) {
