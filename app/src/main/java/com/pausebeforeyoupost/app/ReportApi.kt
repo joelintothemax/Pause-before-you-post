@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.database.Cursor
 import android.provider.OpenableColumns
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -97,20 +98,41 @@ object ReportApi {
         val mime = resolver.getType(uri) ?: throw IllegalArgumentException("Unsupported file type.")
         val allowed = setOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")
         if (mime !in allowed) throw IllegalArgumentException("Choose JPG, PNG, WEBP, MP4, MOV or PDF.")
-        val size = resolver.openAssetFileDescriptor(uri,"r")?.use { it.length } ?: -1L
-        if (size <= 0L || size > 100L*1024L*1024L) throw IllegalArgumentException("File must be smaller than 100 MB.")
         var filename = "evidence"
         resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) filename=it.getString(0) ?: filename }
-        val prepared = post(JSONObject().put("action","evidence_prepare").put("reference_code",reference).put("tracking_code",trackingCode).put("file_name",filename).put("content_type",mime).put("byte_size",size))
-        val connection = URL(prepared.getString("signed_url")).openConnection() as HttpURLConnection
+        val stagedFile = File.createTempFile("pbp-evidence-", ".upload", context.cacheDir)
         try {
-            connection.requestMethod = "PUT"; connection.connectTimeout=20000; connection.readTimeout=120000; connection.doOutput=true
-            connection.setRequestProperty("Content-Type",mime); connection.setFixedLengthStreamingMode(size)
-            resolver.openInputStream(uri)?.use { input -> connection.outputStream.use { output -> input.copyTo(output,64*1024) } } ?: throw IllegalStateException("Cannot read selected file.")
-            if(connection.responseCode !in 200..299) throw IllegalStateException("Evidence upload failed.")
-        } finally { connection.disconnect() }
-        post(JSONObject().put("action","evidence_complete").put("reference_code",reference).put("tracking_code",trackingCode).put("path",prepared.getString("path")))
-        filename
+            val size = resolver.openInputStream(uri)?.use { input ->
+                stagedFile.outputStream().buffered().use { output ->
+                    copyEvidenceWithinLimit(input, output, MAX_EVIDENCE_UPLOAD_BYTES)
+                }
+            } ?: throw IllegalStateException("Cannot read selected file.")
+            if (size <= 0L) throw IllegalArgumentException("Choose a non-empty evidence file.")
+
+            val prepared = post(JSONObject().put("action","evidence_prepare").put("reference_code",reference).put("tracking_code",trackingCode).put("file_name",filename).put("content_type",mime).put("byte_size",size))
+            val uploadUrl = parseTrustedEvidenceUploadUrl(prepared.getString("signed_url"))
+                ?: throw IllegalStateException("The evidence service returned an invalid upload URL.")
+            val connection = uploadUrl.openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "PUT"
+                connection.connectTimeout = 20000
+                connection.readTimeout = 120000
+                connection.doOutput = true
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("Content-Type", mime)
+                connection.setFixedLengthStreamingMode(size)
+                stagedFile.inputStream().buffered().use { input ->
+                    connection.outputStream.use { output -> input.copyTo(output, 64 * 1024) }
+                }
+                if (connection.responseCode !in 200..299) throw IllegalStateException("Evidence upload failed.")
+            } finally {
+                connection.disconnect()
+            }
+            post(JSONObject().put("action","evidence_complete").put("reference_code",reference).put("tracking_code",trackingCode).put("path",prepared.getString("path")))
+            filename
+        } finally {
+            stagedFile.delete()
+        }
     }
 
 

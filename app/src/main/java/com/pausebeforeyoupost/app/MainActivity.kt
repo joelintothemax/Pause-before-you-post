@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF17243A)
@@ -188,19 +189,27 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
     var selectedCategory by remember { mutableStateOf<ReportCategory?>(null) }
     var description by remember { mutableStateOf("") }
     var loadingCategories by remember { mutableStateOf(true) }
+    var categoryLoadError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<SubmissionReceipt?>(null) }
 
-    LaunchedEffect(Unit) {
+    suspend fun loadCategories() {
+        loadingCategories = true
+        categoryLoadError = null
+        categories = emptyList()
         try {
             categories = ReportApi.categories()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            error = e.message ?: "Could not load report categories."
+            categoryLoadError = e.message ?: "Could not load report categories."
         } finally {
             loadingCategories = false
         }
     }
+
+    LaunchedEffect(Unit) { loadCategories() }
 
     val areaKey = if (area == ReportArea.SCHOOL) "school" else "social_media"
     val visibleCategories = categories.filter { it.area == areaKey }
@@ -215,6 +224,11 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
         Text("What happened?", color = Ink, fontWeight = FontWeight.Bold)
         if (loadingCategories) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        } else if (categoryLoadError != null) {
+            Text(categoryLoadError!!, color = Color(0xFFB3261E), fontSize = 13.sp)
+            OutlinedButton(onClick = { scope.launch { loadCategories() } }, modifier = Modifier.fillMaxWidth()) {
+                Text("Retry loading categories")
+            }
         } else {
             visibleCategories.forEach { item ->
                 FilterChip(
