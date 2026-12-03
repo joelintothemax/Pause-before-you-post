@@ -1,4 +1,6 @@
 import { safeHttpsUrl } from "./security.js";
+import { createExclusiveAction } from "./async-action.js";
+import { labelPanelWithHeading } from "./accessibility.js";
 import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = "https://pimkmtudpdqunflyfrac.supabase.co";
@@ -80,6 +82,18 @@ function addButton(parent, label, onClick, className = "") {
   const button = makeElement("button", label, className);
   button.type = "button";
   button.addEventListener("click", () => runSafely(onClick));
+  parent.append(button);
+  return button;
+}
+
+function addExclusiveButton(parent, label, busyLabel, onClick) {
+  const button = makeElement("button", label);
+  button.type = "button";
+  const run = createExclusiveAction(onClick, (busy) => {
+    button.disabled = busy;
+    button.textContent = busy ? busyLabel : label;
+  });
+  button.addEventListener("click", () => runSafely(run));
   parent.append(button);
   return button;
 }
@@ -232,7 +246,8 @@ async function openReport(reportId) {
   panel.replaceChildren();
 
   const headingRow = makeElement("div", undefined, "row");
-  headingRow.append(makeElement("h2", report.reference_code || "Report details"));
+  const reportHeading = labelPanelWithHeading(panel, makeElement("h2", report.reference_code || "Report details"));
+  headingRow.append(reportHeading);
   const urgency = makeElement("span", report.urgency || "unknown", "pill");
   const urgencyStyle = urgencyClass(report.urgency);
   if (urgencyStyle) urgency.classList.add(urgencyStyle);
@@ -270,7 +285,7 @@ async function openReport(reportId) {
   const reply = document.createElement("textarea");
   reply.placeholder = "Reply privately to the reporter";
   addLabeledControl(panel, "Private reply", reply, "reply");
-  addButton(panel, "Send reply", async () => {
+  addExclusiveButton(panel, "Send reply", "Sending…", async () => {
     if (!reply.value.trim()) throw new Error("Enter a reply before sending.");
     await call({ action: "message_send", report_id: reportId, message: reply.value.trim() });
     await openReport(reportId);
@@ -293,8 +308,10 @@ async function sync() {
   } else {
     selectedReportId = null;
     byId("caseList").replaceChildren();
-    byId("detail").replaceChildren(
-      makeElement("h2", "Select a report"),
+    const detailPanel = byId("detail");
+    detailPanel.replaceChildren();
+    detailPanel.append(
+      labelPanelWithHeading(detailPanel, makeElement("h2", "Select a report")),
       makeElement("p", "Choose a case to review.", "muted"),
     );
   }

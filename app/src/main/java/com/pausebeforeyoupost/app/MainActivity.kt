@@ -192,14 +192,26 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
     var error by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<SubmissionReceipt?>(null) }
 
-    LaunchedEffect(Unit) {
+    var categoriesLoaded by remember { mutableStateOf(false) }
+
+    suspend fun loadCategories() {
+        loadingCategories = true
+        error = null
         try {
             categories = ReportApi.categories()
+            categoriesLoaded = true
         } catch (e: Exception) {
-            error = e.message ?: "Could not load report categories."
+            categories = emptyList()
+            selectedCategory = null
+            categoriesLoaded = false
+            error = e.message ?: "Could not load report categories. Check your connection and retry."
         } finally {
             loadingCategories = false
         }
+    }
+
+    LaunchedEffect(Unit) {
+        loadCategories()
     }
 
     val areaKey = if (area == ReportArea.SCHOOL) "school" else "social_media"
@@ -215,6 +227,17 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
         Text("What happened?", color = Ink, fontWeight = FontWeight.Bold)
         if (loadingCategories) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            Text("Loading report categories…", color = Muted, fontSize = 12.sp)
+        } else if (!categoriesLoaded) {
+            Text("Report categories could not be loaded. Your report cannot be submitted until they load successfully.", color = Color(0xFFB3261E), fontSize = 13.sp)
+            OutlinedButton(
+                onClick = { scope.launch { loadCategories() } },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Retry loading categories")
+            }
         } else {
             visibleCategories.forEach { item ->
                 FilterChip(
@@ -223,7 +246,7 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                     label = { Text(item.label) }
                 )
             }
-            if (visibleCategories.isEmpty()) Text("No categories are available right now.", color = Muted)
+            if (visibleCategories.isEmpty()) Text("No categories are available for this report type right now.", color = Muted)
         }
         Text("Describe the incident", color = Ink, fontWeight = FontWeight.Bold)
         OutlinedTextField(
@@ -266,7 +289,7 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                     }
                 }
             },
-            enabled = !submitting && !loadingCategories && selectedCategory != null && description.trim().length >= 20,
+            enabled = canSubmitReport(categoriesLoaded, loadingCategories, submitting, selectedCategory != null, description.trim().length),
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(15.dp)
         ) {
