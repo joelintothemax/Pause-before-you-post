@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BoundedCopyTest {
@@ -26,7 +27,7 @@ class BoundedCopyTest {
         assertThrows(IllegalArgumentException::class.java) {
             copyBounded(input, output, 1024)
         }
-        assertEquals(true, output.size() <= 1024)
+        assertTrue(output.size() <= 1024)
     }
 
     @Test
