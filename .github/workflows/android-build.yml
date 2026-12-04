@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, fix/evidence-visibility-and-copy-controls]
   workflow_dispatch:
 
 concurrency:
