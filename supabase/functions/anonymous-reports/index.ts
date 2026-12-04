@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
+import { evidenceMetadataMatches } from "./evidence-validation.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -234,22 +235,56 @@ const handler = async (req: Request): Promise<Response> => {
     if (!/^PBP-[0-9A-F]{16}$/.test(referenceCode) || !/^[0-9a-f]{64}$/.test(trackingCode) || !/^[0-9a-f-]{36}\/[0-9a-f]{32}\.(jpg|png|webp|mp4|mov|pdf)$/.test(path)) return json({ error: "Invalid evidence completion request." }, 400);
     const { data: report } = await db.from("reports").select("id,tracking_secret_hash").eq("reference_code", referenceCode).maybeSingle();
     if (!report || !safeEqual(await sha256(trackingCode), report.tracking_secret_hash) || !path.startsWith(report.id + "/")) return json({ error: "We could not find a report with those details." }, 404);
-    const { data: objectRow, error: objectError } = await db.schema("storage").from("objects").select("metadata")
-      .eq("bucket_id", "report-evidence").eq("name", path).maybeSingle();
-    if (objectError || !objectRow) return json({ error: "Evidence upload was not found. Please retry." }, 400);
-    const metadata = objectRow.metadata as Record<string, unknown>;
-    const actualSize = Number(metadata?.size ?? metadata?.contentLength ?? 0);
-    const actualType = String(metadata?.mimetype ?? metadata?.contentType ?? "").toLowerCase();
-    const { data: evidenceRow } = await db.from("report_evidence").select("byte_size,content_type")
-      .eq("report_id", report.id).eq("object_path", path).eq("upload_state", "pending").maybeSingle();
-    if (!evidenceRow || actualSize !== Number(evidenceRow.byte_size) || actualType !== evidenceRow.content_type) {
-      await db.storage.from("report-evidence").remove([path]);
-      await db.from("report_evidence").update({ upload_state: "rejected" }).eq("report_id", report.id).eq("object_path", path);
+    const { data: evidenceRow, error: evidenceError } = await db.from("report_evidence")
+      .select("byte_size,content_type,upload_state")
+      .eq("report_id", report.id).eq("object_path", path).maybeSingle();
+    if (evidenceError) {
+      console.error("Evidence record lookup failed", evidenceError.message);
+      return json({ error: "Unable to confirm evidence upload." }, 500);
+    }
+    if (!evidenceRow) return json({ error: "Evidence upload was not found. Please prepare it again." }, 404);
+    if (evidenceRow.upload_state === "quarantined") {
+      return json({ uploaded: true, review_state: "quarantined", message: "Evidence was already received and is held for moderator safety review." });
+    }
+    if (evidenceRow.upload_state !== "pending") {
+      return json({ error: "This evidence upload can no longer be completed." }, 409);
+    }
+
+    const { data: objectInfo, error: objectError } = await db.storage.from("report-evidence").info(path);
+    if (objectError || !objectInfo) {
+      console.error("Evidence Storage metadata lookup failed", objectError?.message ?? "No object metadata returned");
+      return json({ error: "Evidence upload was not found. Please retry the upload." }, 400);
+    }
+    const actualSize = Number(objectInfo.size);
+    const actualType = String(objectInfo.contentType ?? "").toLowerCase();
+    if (!evidenceMetadataMatches(evidenceRow.byte_size, evidenceRow.content_type, actualSize, actualType)) {
+      const { error: removeError } = await db.storage.from("report-evidence").remove([path]);
+      if (removeError) console.error("Mismatched evidence cleanup failed", removeError.message);
+      const { error: rejectError } = await db.from("report_evidence").update({ upload_state: "rejected" })
+        .eq("report_id", report.id).eq("object_path", path).eq("upload_state", "pending");
+      if (rejectError) console.error("Mismatched evidence rejection failed", rejectError.message);
       return json({ error: "Uploaded file did not match its declared type or size." }, 400);
     }
-    const { error } = await db.from("report_evidence").update({ upload_state: "quarantined" })
-      .eq("report_id", report.id).eq("object_path", path).eq("upload_state", "pending");
-    if (error) return json({ error: "Unable to confirm evidence upload." }, 500);
+
+    const { data: updatedEvidence, error: updateError } = await db.from("report_evidence")
+      .update({ upload_state: "quarantined" })
+      .eq("report_id", report.id).eq("object_path", path).eq("upload_state", "pending")
+      .select("object_path").maybeSingle();
+    if (updateError) {
+      console.error("Evidence completion update failed", updateError.message);
+      return json({ error: "Unable to confirm evidence upload." }, 500);
+    }
+    if (!updatedEvidence) {
+      // Another completion request may have won the race. Treat that retry as success,
+      // but never overwrite a state changed by a moderator or another workflow.
+      const { data: latestEvidence, error: latestError } = await db.from("report_evidence")
+        .select("upload_state").eq("report_id", report.id).eq("object_path", path).maybeSingle();
+      if (latestError) return json({ error: "Unable to confirm evidence upload." }, 500);
+      if (latestEvidence?.upload_state === "quarantined") {
+        return json({ uploaded: true, review_state: "quarantined", message: "Evidence was already received and is held for moderator safety review." });
+      }
+      return json({ error: "This evidence upload has already changed and cannot be completed." }, 409);
+    }
     return json({ uploaded: true, review_state: "quarantined", message: "Evidence received and held for moderator safety review." });
   }
 
@@ -260,7 +295,10 @@ Deno.serve(async (req) => {
   const response = await handler(req);
   const origin = req.headers.get("origin");
   response.headers.delete("Access-Control-Allow-Origin");
-  if (origin && allowedOrigins.has(origin)) response.headers.set("Access-Control-Allow-Origin", origin);
+  // If the exact-origin allowlist has not yet been configured, use wildcard CORS.
+  // This does not grant access: moderator actions still require a verified staff JWT and role.
+  if (origin && allowedOrigins.size === 0) response.headers.set("Access-Control-Allow-Origin", "*");
+  else if (origin && allowedOrigins.has(origin)) response.headers.set("Access-Control-Allow-Origin", origin);
   response.headers.set("Vary", "Origin");
   return response;
 });

@@ -1,0 +1,26 @@
+name: Evidence validation tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/anonymous-reports/**"
+      - ".github/workflows/evidence-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/anonymous-reports/**"
+      - ".github/workflows/evidence-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  evidence-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run evidence metadata tests
+        run: deno test supabase/functions/anonymous-reports/evidence-validation.test.ts
