@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import android.provider.OpenableColumns
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -311,14 +312,19 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
         if (receipt != null) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Report submitted", color = Teal, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Reference code", color = Muted, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Teal)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Your report has been submitted", color = Teal, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    }
+                    Text("Save these details. You will need both to check your report later.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text("Reference number", color = Muted, fontSize = 12.sp)
                     Text(receipt!!.referenceCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     TextButton(onClick = { clipboard.setText(AnnotatedString(receipt!!.referenceCode)) }) { Text("Copy reference number") }
                     Text("Private tracking code — save this now", color = Muted, fontSize = 12.sp)
                     Text(receipt!!.trackingCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     TextButton(onClick = { clipboard.setText(AnnotatedString(receipt!!.trackingCode)) }) { Text("Copy private tracking code") }
-                    Text(receipt!!.warning, color = Color(0xFF9B4B35), fontSize = 12.sp)
+                    if (receipt!!.warning.isNotBlank()) Text(receipt!!.warning, color = Color(0xFF9B4B35), fontSize = 12.sp)
                     if (localSaveMessage != null) {
                         Text(localSaveMessage!!, color = if (savedReportId != null) Teal else Color(0xFF9B4B35), fontSize = 12.sp)
                     }
@@ -377,12 +383,25 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
 }
 
 
+
+private fun evidenceDisplayName(context: android.content.Context, uri: android.net.Uri): String {
+    return try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+        } ?: "Selected evidence"
+    } catch (_: Exception) {
+        "Selected evidence"
+    }
+}
+
 @Composable
 private fun EvidenceUploadPanel(receipt: SubmissionReceipt, localReportId: String?, archivePending: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<android.net.Uri?>(null) }
+    var selectedName by remember { mutableStateOf<String?>(null) }
     var uploading by remember { mutableStateOf(false) }
+    var uploadStage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageWarning by remember { mutableStateOf(false) }
     var evidenceLink by remember { mutableStateOf("") }
@@ -390,7 +409,10 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt, localReportId: Strin
     var savingLink by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         selected = uri
-        message = if (uri != null) "File selected. Tap upload to attach it to this report." else null
+        selectedName = uri?.let { evidenceDisplayName(context, it) }
+        message = if (uri != null) "Ready to upload. Your file has not been sent yet." else null
+        messageWarning = false
+        uploadStage = null
     }
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -399,6 +421,23 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt, localReportId: Strin
             Text("Uploaded files and evidence links are also copied into encrypted, private storage on this phone when available. You can remove the local copy from Saved reports.", color = Muted, fontSize = 12.sp)
             OutlinedButton(enabled = !archivePending, onClick = { picker.launch(arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (selected == null) "Choose evidence file" else "Choose a different file")
+            }
+            if (selected != null) {
+                Surface(color = Color(0xFFF2F3F8), shape = RoundedCornerShape(12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null, tint = Purple)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(selectedName ?: "Selected evidence", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Selected on this device · Not uploaded yet", color = Muted, fontSize = 11.sp)
+                        }
+                        TextButton(enabled = !uploading, onClick = { selected = null; selectedName = null; uploadStage = null }) { Text("Remove") }
+                    }
+                }
+            }
+            if (uploading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(uploadStage ?: "Preparing your evidence…", color = Purple, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             if (message != null) Text(message!!, color = if (messageWarning) Color(0xFF9B4B35) else Teal, fontSize = 12.sp)
             Divider()
@@ -441,30 +480,36 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt, localReportId: Strin
                 onClick = {
                     val uri = selected ?: return@Button
                     uploading = true
+                    uploadStage = "Preparing file securely…"
                     message = null
                     messageWarning = false
                     scope.launch {
                         try {
-                            val result = ReportApi.uploadEvidence(context, receipt.referenceCode, receipt.trackingCode, uri, localReportId)
+                            val result = ReportApi.uploadEvidence(context, receipt.referenceCode, receipt.trackingCode, uri, localReportId) { stage ->
+                                scope.launch { uploadStage = stage }
+                            }
                             if (result.localCopySaved) {
-                                message = "Uploaded securely and saved an encrypted local copy: ${result.fileName}"
+                                message = "Upload complete. ${result.fileName} was sent securely and an encrypted copy was saved on this phone."
                             } else {
                                 messageWarning = true
-                                message = "Evidence was uploaded online, but its encrypted local copy could not be saved: ${result.localCopyError ?: "phone storage unavailable"}"
+                                message = "Your evidence was uploaded for moderator review, but this phone could not save an encrypted backup: ${result.localCopyError ?: "phone storage unavailable"}"
                             }
                             selected = null
+                            selectedName = null
+                            uploadStage = "Upload complete"
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             messageWarning = true
-                            message = e.message ?: "Evidence upload failed."
+                            message = "Upload not completed: ${e.message ?: "Please check your connection and try again."} Your selected file is still here so you can retry."
+                            uploadStage = null
                         } finally { uploading = false }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text("Upload evidence")
+                else Text(if (selected == null) "Choose a file first" else "Upload selected evidence")
             }
         }
     }
