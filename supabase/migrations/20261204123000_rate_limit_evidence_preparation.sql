@@ -34,3 +34,8 @@ begin
   return current_count <= p_max_requests;
 end;
 $function$;
+
+-- This SECURITY DEFINER function is called only by trusted Edge Functions using service_role.
+-- Prevent anonymous/authenticated callers from consuming another user's rate-limit quota.
+revoke all on function public.consume_report_rate_limit(text, text, timestamptz, integer) from public, anon, authenticated;
+grant execute on function public.consume_report_rate_limit(text, text, timestamptz, integer) to service_role;
