@@ -8,6 +8,7 @@ const MODERATOR_API = `${SUPABASE_URL}/functions/v1/moderator-api`;
 const STATUS_OPTIONS = ["submitted", "under_review", "action_required", "resolved", "closed"];
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const byId = (id) => document.getElementById(id);
+let reportsCache = [];
 let selectedReportId = null;
 let authGeneration = 0;
 let activeUserId = null;
@@ -172,7 +173,7 @@ function updateDashboardStats(reports) {
 function renderCaseList() {
   const caseList = byId("caseList");
   const query = byId("search").value.trim().toLowerCase();
-  const reports = window.__pbpReports || [];
+  const reports = reportsCache;
   const filtered = reports.filter((report) => {
     const searchable = [report.reference_code, report.description, report.area, report.report_categories?.label, report.status]
       .filter(Boolean).join(" ").toLowerCase();
@@ -226,8 +227,8 @@ async function refresh() {
   }
   if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
 
-  window.__pbpReports = result.reports || [];
-  updateDashboardStats(window.__pbpReports);
+  reportsCache = result.reports || [];
+  updateDashboardStats(reportsCache);
   renderCaseList();
 }
 
