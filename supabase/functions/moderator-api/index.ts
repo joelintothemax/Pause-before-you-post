@@ -89,11 +89,17 @@ const handler = async (req: Request): Promise<Response> => {
     if (ev.error || updates.error || msg.error || links.error) return reply({ error: "Unable to load report details" }, 500);
     const evidence = await Promise.all((ev.data ?? []).map(async (item: { id: string; object_path: string; original_filename: string | null; content_type: string; byte_size: number; upload_state: string; created_at: string }) => {
       if (item.upload_state === "approved") {
-        const { data } = await db.storage.from("report-evidence").createSignedUrl(item.object_path, 60);
+        // Keep the signed URL long enough for a moderator to review the case,
+        // while keeping the private bucket inaccessible without staff auth.
+        const { data, error } = await db.storage.from("report-evidence").createSignedUrl(item.object_path, 600);
+        if (error) console.error("Approved evidence URL signing failed", error.message);
         return { ...item, download_url: data?.signedUrl ?? null, quarantine_url: null };
       }
       if (item.upload_state === "quarantined" && (staff.role === "safeguarding_lead" || staff.role === "administrator")) {
-        const { data } = await db.storage.from("report-evidence").createSignedUrl(item.object_path, 60, { download: true });
+        // Quarantined evidence is available only as a controlled download to
+        // safeguarding leads/admins; never expose it as an inline preview.
+        const { data, error } = await db.storage.from("report-evidence").createSignedUrl(item.object_path, 600, { download: true });
+        if (error) console.error("Quarantined evidence URL signing failed", error.message);
         return { ...item, download_url: null, quarantine_url: data?.signedUrl ?? null };
       }
       return { ...item, download_url: null, quarantine_url: null };
