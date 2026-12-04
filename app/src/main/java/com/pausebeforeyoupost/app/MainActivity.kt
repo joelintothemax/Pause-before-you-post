@@ -117,56 +117,88 @@ private fun HomeScreen(
     onSaved: () -> Unit
 ) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).background(Purple, RoundedCornerShape(14.dp)),
+                Modifier.size(46.dp).background(Purple, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.RecordVoiceOver, null, tint = Color.White) }
+            ) {
+                Icon(Icons.Default.RecordVoiceOver, contentDescription = "Pause Before You Post", tint = Color.White)
+            }
             Spacer(Modifier.width(12.dp))
-            Column {
-                Text("PAUSE BEFORE YOU POST", color = Ink, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                Text("Speak up. Stay safe.", color = Muted, fontSize = 12.sp)
+            Column(Modifier.weight(1f)) {
+                Text("Pause Before You Post", color = Ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                Text("A safer space to speak up", color = Muted, fontSize = 12.sp)
+            }
+            Surface(color = Color(0xFFE9F6F2), shape = RoundedCornerShape(50)) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = Teal, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Private", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
+
         Column(
-            Modifier.fillMaxWidth().background(Ink, RoundedCornerShape(26.dp)).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxWidth().background(Ink, RoundedCornerShape(24.dp)).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            Text("Your voice matters.", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+            Text("You deserve to feel safe.", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
             Text(
-                "A safer space to report bullying, harassment and harmful behaviour.",
-                color = Color(0xFFD9DFEA), fontSize = 15.sp, lineHeight = 22.sp
+                "If something harmful is happening at school or online, you can tell our moderation team here.",
+                color = Color(0xFFD9DFEA), fontSize = 14.sp, lineHeight = 21.sp
             )
-            Surface(color = Color(0xFF34445F), shape = RoundedCornerShape(50)) {
-                Text("ANONYMOUS REPORTING", Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFF8DE0D1), modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("You can make a report without creating an account.", color = Color(0xFFBFECE4), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text("What would you like to report?", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("How can we help?", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Choose the option that best describes your situation.", color = Muted, fontSize = 13.sp)
+        }
         ReportChoice(
-            "Something at school", "Bullying, harassment, threats or misconduct",
+            "At school",
+            "Bullying, harassment, threats or misconduct",
             Icons.Default.School, Purple
         ) { onReport(ReportArea.SCHOOL) }
         ReportChoice(
-            "Something on social media", "Cyberbullying, impersonation, blackmail or abuse",
+            "On social media",
+            "Cyberbullying, impersonation, blackmail or abuse",
             Icons.Default.PhoneAndroid, Teal
         ) { onReport(ReportArea.SOCIAL) }
-        OutlinedButton(onClick = onTrack, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Default.Search, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Track an existing report")
+
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Already made a report?", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onTrack, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Icon(Icons.Default.Search, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Check my report")
+            }
+            OutlinedButton(onClick = onSaved, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Saved reports on this phone")
+            }
         }
-        OutlinedButton(onClick = onSaved, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Default.FolderOpen, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Saved reports on this phone")
+
+        Surface(color = Color.White, shape = RoundedCornerShape(15.dp)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Default.Info, contentDescription = null, tint = Purple, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    "Keep your private tracking code somewhere safe. You will need it to check updates and message the moderation team.",
+                    color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+                )
+            }
         }
         Text(
-            "No account is needed. Your tracking code is private: keep it safe.",
-            color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+            "If you are in immediate danger, contact local emergency services or someone you trust. This app is not an emergency service.",
+            color = Muted, fontSize = 11.sp, lineHeight = 17.sp
         )
     }
 }
@@ -233,12 +265,14 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Text("Make a report", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("You can submit without creating an account.", color = Muted)
+        Text("This usually takes just a few minutes. You do not need an account.", color = Muted, fontSize = 13.sp)
+        Surface(color = Color(0xFFEEECFF), shape = RoundedCornerShape(12.dp)) { Text("STEP 1 OF 2  ·  Tell us what happened", Modifier.fillMaxWidth().padding(12.dp), color = Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = area == ReportArea.SCHOOL, onClick = { area = ReportArea.SCHOOL; selectedCategory = null; receipt = null; savedReportId = null; localSaveMessage = null }, label = { Text("School") })
             FilterChip(selected = area == ReportArea.SOCIAL, onClick = { area = ReportArea.SOCIAL; selectedCategory = null; receipt = null; savedReportId = null; localSaveMessage = null }, label = { Text("Social media") })
         }
-        Text("What happened?", color = Ink, fontWeight = FontWeight.Bold)
+        Text("Where did it happen?", color = Ink, fontWeight = FontWeight.Bold)
+        Text("Choose the area that fits best.", color = Muted, fontSize = 12.sp)
         if (loadingCategories) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp))
         } else if (categoryLoadError != null) {
@@ -262,7 +296,9 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
             }
             if (visibleCategories.isEmpty()) Text("No categories are available right now.", color = Muted)
         }
-        Text("Describe the incident", color = Ink, fontWeight = FontWeight.Bold)
+        Surface(color = Color(0xFFEEECFF), shape = RoundedCornerShape(12.dp)) { Text("STEP 2 OF 2  ·  Describe the incident", Modifier.fillMaxWidth().padding(12.dp), color = Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Text("What happened?", color = Ink, fontWeight = FontWeight.Bold)
+        Text("Share only the details needed to explain the situation.", color = Muted, fontSize = 12.sp)
         OutlinedTextField(
             value = description,
             onValueChange = { description = it; receipt = null; savedReportId = null; localSaveMessage = null },
@@ -270,7 +306,7 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
             minLines = 5,
             placeholder = { Text("Tell us what happened. Avoid including your name or contact details if you want to remain anonymous.") }
         )
-        Text("Please provide at least 20 characters. Do not include identifying details unless they are necessary to explain the incident.", color = Muted, fontSize = 12.sp)
+        Text("Please write at least 20 characters. Avoid names, phone numbers or other identifying details unless they are essential.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Color(0xFFB3261E), fontSize = 13.sp)
         if (receipt != null) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
@@ -448,7 +484,8 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Track a report", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Enter the reference and private tracking code shown when you submitted your report.", color = Muted)
+        Text("Use the details you received after submitting your report. Both are needed to protect your privacy.", color = Muted)
+        Surface(color = Color(0xFFE9F6F2), shape = RoundedCornerShape(12.dp)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top) { Icon(Icons.Default.Lock, contentDescription = null, tint = Teal, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)); Text("Your private tracking code works like a password. Do not share it with anyone.", color = Teal, fontSize = 12.sp, lineHeight = 17.sp) } }
         OutlinedTextField(
             value = reference,
             onValueChange = { reference = it.uppercase(); result = null },
