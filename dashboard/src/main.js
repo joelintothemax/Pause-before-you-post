@@ -1,5 +1,6 @@
 import { safeHttpsUrl } from "./security.js";
 import { createClient } from "@supabase/supabase-js";
+import { createLatestRequestGate, createSingleFlightAction } from "./single-flight.js";
 
 const SUPABASE_URL = "https://pimkmtudpdqunflyfrac.supabase.co";
 const SUPABASE_KEY = "sb_publishable_akqxl8cDFy_-kN74bkhN1A_sqfZtVyT";
@@ -8,6 +9,10 @@ const STATUS_OPTIONS = ["submitted", "under_review", "action_required", "resolve
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const byId = (id) => document.getElementById(id);
 let selectedReportId = null;
+let authGeneration = 0;
+let activeUserId = null;
+const listRequests = createLatestRequestGate();
+const detailRequests = createLatestRequestGate();
 
 function makeElement(tag, text, className) {
   const element = document.createElement(tag);
@@ -84,6 +89,44 @@ function addButton(parent, label, onClick, className = "") {
   return button;
 }
 
+function addGuardedButton(parent, label, onClick, className = "") {
+  let button;
+  const runOnce = createSingleFlightAction(async () => {
+    button.disabled = true;
+    try {
+      await onClick();
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  });
+  button = addButton(parent, label, runOnce, className);
+  return button;
+}
+
+function resetDetailPanel() {
+  const title = makeElement("h2", "Select a report");
+  title.id = "detailTitle";
+  byId("detail").replaceChildren(
+    title,
+    makeElement("p", "Choose a case to review.", "muted"),
+  );
+}
+
+function clearCaseData() {
+  selectedReportId = null;
+  byId("caseList").replaceChildren();
+  resetDetailPanel();
+}
+
+function updateCaseSelection() {
+  const selectedId = selectedReportId == null ? null : String(selectedReportId);
+  for (const button of byId("caseList").querySelectorAll("button.case")) {
+    const isSelected = selectedId !== null && button.dataset.reportId === selectedId;
+    button.classList.toggle("active", isSelected);
+    button.setAttribute("aria-pressed", String(isSelected));
+  }
+}
+
 function addSection(parent, title, content) {
   const section = document.createElement("section");
   section.append(makeElement("h3", title), content);
@@ -114,26 +157,36 @@ function appendSafeLink(parent, value, label) {
 
 function makeDecisionButtons(parent, decisions, action) {
   for (const [decision, label] of decisions) {
-    const button = makeElement("button", label, "alt");
-    button.type = "button";
+    const button = addGuardedButton(parent, label, () => action(decision), "alt");
     button.style.marginLeft = "8px";
-    button.addEventListener("click", () => runSafely(() => action(decision)));
-    parent.append(button);
   }
 }
 
 async function refresh() {
-  const result = await call({
-    action: "list",
-    status: byId("filter").value || undefined,
-  });
+  const requestId = listRequests.begin();
+  const requestAuthGeneration = authGeneration;
+  let result;
+  try {
+    result = await call({
+      action: "list",
+      status: byId("filter").value || undefined,
+    });
+  } catch (error) {
+    if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+    throw error;
+  }
+  if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+
   const caseList = byId("caseList");
   caseList.replaceChildren();
 
   for (const report of result.reports || []) {
     const button = makeElement("button", undefined, "case");
     button.type = "button";
-    if (selectedReportId === report.id) button.classList.add("active");
+    button.dataset.reportId = String(report.id);
+    const isSelected = selectedReportId != null && String(selectedReportId) === String(report.id);
+    if (isSelected) button.classList.add("active");
+    button.setAttribute("aria-pressed", String(isSelected));
 
     const row = makeElement("div", undefined, "row");
     const reference = makeElement("b", report.reference_code || "Unknown reference");
@@ -150,6 +203,7 @@ async function refresh() {
     button.addEventListener("click", () => runSafely(() => openReport(report.id)));
     caseList.append(button);
   }
+  updateCaseSelection();
 }
 
 function renderEvidence(evidenceItems, links, reportId) {
@@ -226,13 +280,26 @@ function renderHistory(updates) {
 
 async function openReport(reportId) {
   selectedReportId = reportId;
-  const detail = await call({ action: "detail", report_id: reportId });
+  updateCaseSelection();
+  const requestId = detailRequests.begin();
+  const requestAuthGeneration = authGeneration;
+  let detail;
+  try {
+    detail = await call({ action: "detail", report_id: reportId });
+  } catch (error) {
+    if (!detailRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration || selectedReportId !== reportId) return;
+    throw error;
+  }
+  if (!detailRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration || selectedReportId !== reportId) return;
+
   const report = detail.report || {};
   const panel = byId("detail");
   panel.replaceChildren();
 
   const headingRow = makeElement("div", undefined, "row");
-  headingRow.append(makeElement("h2", report.reference_code || "Report details"));
+  const reportTitle = makeElement("h2", report.reference_code || "Report details");
+  reportTitle.id = "detailTitle";
+  headingRow.append(reportTitle);
   const urgency = makeElement("span", report.urgency || "unknown", "pill");
   const urgencyStyle = urgencyClass(report.urgency);
   if (urgencyStyle) urgency.classList.add(urgencyStyle);
@@ -254,7 +321,7 @@ async function openReport(reportId) {
   addLabeledControl(panel, "Status", status, "status");
   addLabeledControl(panel, "Public update to reporter", publicMessage, "pub");
   addLabeledControl(panel, "Internal moderator note", internalNote, "note");
-  addButton(panel, "Save update", async () => {
+  addGuardedButton(panel, "Save update", async () => {
     await call({
       action: "update",
       report_id: reportId,
@@ -270,9 +337,10 @@ async function openReport(reportId) {
   const reply = document.createElement("textarea");
   reply.placeholder = "Reply privately to the reporter";
   addLabeledControl(panel, "Private reply", reply, "reply");
-  addButton(panel, "Send reply", async () => {
-    if (!reply.value.trim()) throw new Error("Enter a reply before sending.");
-    await call({ action: "message_send", report_id: reportId, message: reply.value.trim() });
+  addGuardedButton(panel, "Send reply", async () => {
+    const message = reply.value.trim();
+    if (!message) throw new Error("Enter a reply before sending.");
+    await call({ action: "message_send", report_id: reportId, message });
     await openReport(reportId);
   });
 
@@ -280,23 +348,35 @@ async function openReport(reportId) {
 }
 
 async function sync() {
+  const requestAuthGeneration = authGeneration;
   const { data, error } = await supabase.auth.getSession();
+  if (requestAuthGeneration !== authGeneration) return;
   if (error) throw error;
   const session = data?.session;
+  const userId = session?.user?.id ?? null;
+  if (userId !== activeUserId) {
+    activeUserId = userId;
+    listRequests.invalidate();
+    detailRequests.invalidate();
+    clearCaseData();
+  }
   byId("login").classList.toggle("hidden", Boolean(session));
   byId("app").classList.toggle("hidden", !session);
   byId("logout").classList.toggle("hidden", !session);
 
   if (session) {
-    await call({ action: "me" });
+    try {
+      await call({ action: "me" });
+    } catch (error) {
+      if (requestAuthGeneration !== authGeneration) return;
+      throw error;
+    }
+    if (requestAuthGeneration !== authGeneration) return;
     await refresh();
   } else {
-    selectedReportId = null;
-    byId("caseList").replaceChildren();
-    byId("detail").replaceChildren(
-      makeElement("h2", "Select a report"),
-      makeElement("p", "Choose a case to review.", "muted"),
-    );
+    listRequests.invalidate();
+    detailRequests.invalidate();
+    clearCaseData();
   }
 }
 
@@ -329,5 +409,16 @@ byId("logout").addEventListener("click", () => runSafely(async () => {
 }));
 byId("refresh").addEventListener("click", () => runSafely(refresh));
 byId("filter").addEventListener("change", () => runSafely(refresh));
-supabase.auth.onAuthStateChange(() => setTimeout(() => runSafely(sync), 0));
+supabase.auth.onAuthStateChange((_event, session) => {
+  authGeneration += 1;
+  listRequests.invalidate();
+  detailRequests.invalidate();
+  const userId = session?.user?.id ?? null;
+  const identityChanged = userId !== activeUserId;
+  activeUserId = userId;
+  if (!session || identityChanged) {
+    clearCaseData();
+  }
+  setTimeout(() => runSafely(sync), 0);
+});
 runSafely(sync);

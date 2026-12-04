@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF17243A)
@@ -36,7 +37,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, REPORT, TRACK, LEARN, HELP }
+private enum class Screen { HOME, REPORT, TRACK, LEARN, HELP, SAVED }
 private enum class ReportArea { SCHOOL, SOCIAL }
 
 @Composable
@@ -79,7 +80,8 @@ private fun PauseApp() {
                 Screen.HOME -> HomeScreen(
                     modifier = Modifier.padding(padding),
                     onReport = { area -> reportArea = area; screen = Screen.REPORT },
-                    onTrack = { screen = Screen.TRACK }
+                    onTrack = { screen = Screen.TRACK },
+                    onSaved = { screen = Screen.SAVED }
                 )
                 Screen.REPORT -> ReportScreen(
                     modifier = Modifier.padding(padding),
@@ -96,6 +98,10 @@ private fun PauseApp() {
                     "Help and urgent support",
                     "If you are in immediate danger, contact appropriate local emergency services or a trusted adult. This app is not an emergency response service and does not automatically contact emergency services."
                 )
+                Screen.SAVED -> SavedReportsScreen(
+                    modifier = Modifier.padding(padding),
+                    onBack = { screen = Screen.HOME }
+                )
             }
         }
     }
@@ -105,7 +111,8 @@ private fun PauseApp() {
 private fun HomeScreen(
     modifier: Modifier = Modifier,
     onReport: (ReportArea) -> Unit,
-    onTrack: () -> Unit
+    onTrack: () -> Unit,
+    onSaved: () -> Unit
 ) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -150,6 +157,11 @@ private fun HomeScreen(
             Spacer(Modifier.width(8.dp))
             Text("Track an existing report")
         }
+        OutlinedButton(onClick = onSaved, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Default.FolderOpen, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Saved reports on this phone")
+        }
         Text(
             "No account is needed. Your tracking code is private: keep it safe.",
             color = Muted, fontSize = 12.sp, lineHeight = 18.sp
@@ -182,25 +194,36 @@ private fun ReportChoice(
 
 @Composable
 private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var area by remember(initialArea) { mutableStateOf(initialArea) }
     var categories by remember { mutableStateOf<List<ReportCategory>>(emptyList()) }
     var selectedCategory by remember { mutableStateOf<ReportCategory?>(null) }
     var description by remember { mutableStateOf("") }
     var loadingCategories by remember { mutableStateOf(true) }
+    var categoryLoadError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<SubmissionReceipt?>(null) }
+    var savedReportId by remember { mutableStateOf<String?>(null) }
+    var localSaveMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    suspend fun loadCategories() {
+        loadingCategories = true
+        categoryLoadError = null
+        categories = emptyList()
         try {
             categories = ReportApi.categories()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            error = e.message ?: "Could not load report categories."
+            categoryLoadError = e.message ?: "Could not load report categories."
         } finally {
             loadingCategories = false
         }
     }
+
+    LaunchedEffect(Unit) { loadCategories() }
 
     val areaKey = if (area == ReportArea.SCHOOL) "school" else "social_media"
     val visibleCategories = categories.filter { it.area == areaKey }
@@ -209,17 +232,28 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
         Text("Make a report", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("You can submit without creating an account.", color = Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = area == ReportArea.SCHOOL, onClick = { area = ReportArea.SCHOOL; selectedCategory = null; receipt = null }, label = { Text("School") })
-            FilterChip(selected = area == ReportArea.SOCIAL, onClick = { area = ReportArea.SOCIAL; selectedCategory = null; receipt = null }, label = { Text("Social media") })
+            FilterChip(selected = area == ReportArea.SCHOOL, onClick = { area = ReportArea.SCHOOL; selectedCategory = null; receipt = null; savedReportId = null; localSaveMessage = null }, label = { Text("School") })
+            FilterChip(selected = area == ReportArea.SOCIAL, onClick = { area = ReportArea.SOCIAL; selectedCategory = null; receipt = null; savedReportId = null; localSaveMessage = null }, label = { Text("Social media") })
         }
         Text("What happened?", color = Ink, fontWeight = FontWeight.Bold)
         if (loadingCategories) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        } else if (categoryLoadError != null) {
+            Text(categoryLoadError!!, color = Color(0xFFB3261E), fontSize = 13.sp)
+            OutlinedButton(onClick = { scope.launch { loadCategories() } }, modifier = Modifier.fillMaxWidth()) {
+                Text("Retry loading categories")
+            }
         } else {
             visibleCategories.forEach { item ->
                 FilterChip(
                     selected = selectedCategory?.id == item.id,
-                    onClick = { selectedCategory = item; error = null },
+                    onClick = {
+                        selectedCategory = item
+                        error = null
+                        receipt = null
+                        savedReportId = null
+                        localSaveMessage = null
+                    },
                     label = { Text(item.label) }
                 )
             }
@@ -228,7 +262,7 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
         Text("Describe the incident", color = Ink, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = description,
-            onValueChange = { description = it; receipt = null },
+            onValueChange = { description = it; receipt = null; savedReportId = null; localSaveMessage = null },
             modifier = Modifier.fillMaxWidth(),
             minLines = 5,
             placeholder = { Text("Tell us what happened. Avoid including your name or contact details if you want to remain anonymous.") }
@@ -244,10 +278,13 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                     Text("Private tracking code — save this now", color = Muted, fontSize = 12.sp)
                     Text(receipt!!.trackingCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(receipt!!.warning, color = Color(0xFF9B4B35), fontSize = 12.sp)
+                    if (localSaveMessage != null) {
+                        Text(localSaveMessage!!, color = if (savedReportId != null) Teal else Color(0xFF9B4B35), fontSize = 12.sp)
+                    }
                 }
             }
         }
-        if (receipt != null) EvidenceUploadPanel(receipt!!)
+        if (receipt != null) EvidenceUploadPanel(receipt!!, savedReportId, archivePending = submitting)
 
         Button(
             onClick = {
@@ -256,9 +293,30 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                 error = null
                 scope.launch {
                     try {
-                        receipt = ReportApi.submit(areaKey, chosen.id, description.trim())
+                        val submittedDescription = description.trim()
+                        val submittedReceipt = ReportApi.submit(areaKey, chosen.id, submittedDescription)
+                        receipt = submittedReceipt
                         description = ""
                         selectedCategory = null
+                        savedReportId = null
+                        localSaveMessage = "Saving an encrypted copy on this phone…"
+                        try {
+                            savedReportId = LocalReportStore.saveReport(
+                                context,
+                                areaKey,
+                                chosen.id,
+                                chosen.label,
+                                submittedDescription,
+                                submittedReceipt
+                            )
+                            localSaveMessage = "Encrypted copy saved on this phone, including the tracking code. You can find it from Home → Saved reports."
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            localSaveMessage = "Your report was submitted, but its local copy could not be saved: ${e.message ?: "phone storage or encryption was unavailable"}. Keep the tracking code above."
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         error = e.message ?: "Could not submit the report."
                     } finally {
@@ -279,12 +337,13 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
 
 
 @Composable
-private fun EvidenceUploadPanel(receipt: SubmissionReceipt) {
+private fun EvidenceUploadPanel(receipt: SubmissionReceipt, localReportId: String?, archivePending: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<android.net.Uri?>(null) }
     var uploading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageWarning by remember { mutableStateOf(false) }
     var evidenceLink by remember { mutableStateOf("") }
     var linkLabel by remember { mutableStateOf("") }
     var savingLink by remember { mutableStateOf(false) }
@@ -296,39 +355,67 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Attach evidence", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text("Photos, screenshots, videos or PDF files. Maximum 100 MB per file. Do not upload intimate images or child sexual exploitation material.", color = Muted, fontSize = 12.sp)
-            OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Uploaded files and evidence links are also copied into encrypted, private storage on this phone when available. You can remove the local copy from Saved reports.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(enabled = !archivePending, onClick = { picker.launch(arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (selected == null) "Choose evidence file" else "Choose a different file")
             }
-            if (message != null) Text(message!!, color = Teal, fontSize = 12.sp)
+            if (message != null) Text(message!!, color = if (messageWarning) Color(0xFF9B4B35) else Teal, fontSize = 12.sp)
             Divider()
             Text("Or add an evidence link", color = Ink, fontWeight = FontWeight.Bold)
-            OutlinedTextField(value = evidenceLink, onValueChange = { evidenceLink = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS link") }, placeholder = { Text("https://…") })
-            OutlinedTextField(value = linkLabel, onValueChange = { linkLabel = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Optional label") })
-            Button(enabled = evidenceLink.startsWith("https://") && !savingLink, onClick = {
+            OutlinedTextField(value = evidenceLink, onValueChange = { evidenceLink = it }, enabled = !archivePending, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS link") }, placeholder = { Text("https://…") })
+            OutlinedTextField(value = linkLabel, onValueChange = { linkLabel = it }, enabled = !archivePending, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Optional label") })
+            Button(enabled = evidenceLink.startsWith("https://") && !savingLink && !archivePending, onClick = {
                 savingLink = true
                 message = null
+                messageWarning = false
+                val submittedLink = evidenceLink.trim()
+                val submittedLabel = linkLabel.trim()
                 scope.launch {
                     try {
-                        ReportApi.addEvidenceLink(receipt.referenceCode, receipt.trackingCode, evidenceLink, linkLabel)
+                        ReportApi.addEvidenceLink(receipt.referenceCode, receipt.trackingCode, submittedLink, submittedLabel)
                         evidenceLink = ""
                         linkLabel = ""
-                        message = "Evidence link submitted for moderator review."
-                    } catch (e: Exception) { message = e.message ?: "Could not save evidence link." }
+                        if (localReportId == null) {
+                            messageWarning = true
+                            message = "Evidence link submitted for moderator review, but the report is not saved locally."
+                        } else {
+                            try {
+                                LocalReportStore.addEvidenceLink(context, localReportId, submittedLink, submittedLabel)
+                                message = "Evidence link submitted and saved encrypted on this phone."
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                messageWarning = true
+                                message = "Evidence link was submitted online, but its encrypted local copy could not be saved: ${e.message ?: "storage unavailable"}."
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) { messageWarning = true; message = e.message ?: "Could not save evidence link." }
                     finally { savingLink = false }
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text(if (savingLink) "Saving link…" else "Submit evidence link") }
             Button(
-                enabled = selected != null && !uploading,
+                enabled = selected != null && !uploading && !archivePending,
                 onClick = {
                     val uri = selected ?: return@Button
                     uploading = true
                     message = null
+                    messageWarning = false
                     scope.launch {
                         try {
-                            val name = ReportApi.uploadEvidence(context, receipt.referenceCode, receipt.trackingCode, uri)
-                            message = "Uploaded securely: $name"
+                            val result = ReportApi.uploadEvidence(context, receipt.referenceCode, receipt.trackingCode, uri, localReportId)
+                            if (result.localCopySaved) {
+                                message = "Uploaded securely and saved an encrypted local copy: ${result.fileName}"
+                            } else {
+                                messageWarning = true
+                                message = "Evidence was uploaded online, but its encrypted local copy could not be saved: ${result.localCopyError ?: "phone storage unavailable"}"
+                            }
                             selected = null
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
+                            messageWarning = true
                             message = e.message ?: "Evidence upload failed."
                         } finally { uploading = false }
                     }
@@ -429,6 +516,136 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (messagingBusy) "Sending…" else "Send message") }
             }
     }
+}
+
+@Composable
+private fun SavedReportsScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var reports by remember { mutableStateOf<List<SavedReport>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<SavedReport?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+
+    suspend fun reload() {
+        loading = true
+        error = null
+        try {
+            reports = LocalReportStore.list(context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Could not read the saved reports on this phone."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back to home") }
+            Text("Saved reports", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { scope.launch { reload() } }, enabled = !loading) {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh saved reports")
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Private storage on this phone", color = Ink, fontWeight = FontWeight.Bold)
+                Text(
+                    "Submitted report details, tracking codes, evidence files and evidence links are encrypted in app-private storage using Android Keystore keys. Copies remain until you delete them here or uninstall the app; app backup is disabled. Keep your phone locked, since anyone who can open the app can view these saved reports. New moderation updates and private messages are not copied automatically.",
+                    color = Muted, fontSize = 12.sp, lineHeight = 18.sp
+                )
+            }
+        }
+        if (error != null) Text(error!!, color = Color(0xFFB3261E), fontSize = 13.sp)
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        } else if (reports.isEmpty() && error == null) {
+            Text("No reports have been saved on this phone yet.", color = Muted)
+        } else if (reports.isNotEmpty()) {
+            reports.forEach { report ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(report.category, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Area: ${report.area.replace('_', ' ').replaceFirstChar { it.uppercase() }}", color = Muted, fontSize = 12.sp)
+                        if (report.submittedAt.isNotBlank()) Text("Submitted: ${report.submittedAt}", color = Muted, fontSize = 12.sp)
+                        Divider()
+                        Text("Reference code", color = Muted, fontSize = 12.sp)
+                        Text(report.referenceCode, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("Private tracking code", color = Muted, fontSize = 12.sp)
+                        Text(report.trackingCode, color = Ink, fontWeight = FontWeight.Bold)
+                        Divider()
+                        Text("Submitted report", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text(report.description, color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text("Urgency: ${report.urgency.replace('_', ' ').replaceFirstChar { it.uppercase() }}", color = Muted, fontSize = 12.sp)
+                        if (report.warning.isNotBlank()) Text("Submission note: ${report.warning}", color = Color(0xFF9B4B35), fontSize = 12.sp)
+                        if (report.evidenceFiles.isNotEmpty()) {
+                            Divider()
+                            Text("Encrypted evidence copies", color = Ink, fontWeight = FontWeight.SemiBold)
+                            report.evidenceFiles.forEach { file ->
+                                Text("• ${file.fileName} — ${formatByteCount(file.byteSize)}", color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                        if (report.evidenceLinks.isNotEmpty()) {
+                            Divider()
+                            Text("Evidence links", color = Ink, fontWeight = FontWeight.SemiBold)
+                            report.evidenceLinks.forEach { link ->
+                                Text(if (link.label.isBlank()) link.url else "${link.label}: ${link.url}", color = Muted, fontSize = 12.sp)
+                            }
+                        }
+                        OutlinedButton(onClick = { deleteTarget = report }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = null)
+                            Spacer(Modifier.width(7.dp))
+                            Text("Delete local copy")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!deleting) deleteTarget = null },
+            title = { Text("Delete saved report?") },
+            text = { Text("This removes the report and evidence files from this app and deletes that report’s encryption key. The copy already submitted online is not affected.") },
+            confirmButton = {
+                TextButton(enabled = !deleting, onClick = {
+                    deleting = true
+                    scope.launch {
+                        try {
+                            LocalReportStore.delete(context, target.id)
+                            reports = reports.filterNot { it.id == target.id }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.message ?: "Could not delete the local copy."
+                        } finally {
+                            deleting = false
+                            deleteTarget = null
+                        }
+                    }
+                }) { Text(if (deleting) "Deleting…" else "Delete from phone") }
+            },
+            dismissButton = {
+                TextButton(enabled = !deleting, onClick = { deleteTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+private fun formatByteCount(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> "%.1f KB".format(bytes / 1024.0)
+    else -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
 }
 
 @Composable
