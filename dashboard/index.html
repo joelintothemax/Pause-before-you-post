@@ -76,6 +76,11 @@
       .page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin: 2px 0 20px; }
       .page-heading h1 { margin: 3px 0 5px; font-size: clamp(24px, 3vw, 31px); line-height: 1.15; letter-spacing: -.05em; }
       .page-heading p { margin: 0; color: var(--muted); }
+      .workspace-help { margin-top: 12px !important; padding: 12px 14px; max-width: 760px; border: 1px solid #e5e2fb; border-radius: 12px; background: #f5f3ff; color: #514b80 !important; font-size: 12px; }
+      .sidebar .muted { font-size: 12px; }
+      .case p { overflow-wrap: anywhere; }
+      .detail label { margin-top: 12px; }
+      .detail h3 { font-size: 14px; }
       .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
       .stat { padding: 16px 17px; min-height: 104px; }
       .stat-label { color: var(--muted); font-size: 11px; font-weight: 700; }
@@ -166,11 +171,11 @@
         <label for="filter">Filter by status</label>
         <select id="filter" class="field">
           <option value="">All statuses</option>
-          <option>submitted</option>
-          <option>under_review</option>
-          <option>action_required</option>
-          <option>resolved</option>
-          <option>closed</option>
+          <option value="submitted">New reports</option>
+          <option value="under_review">Under review</option>
+          <option value="action_required">Action needed</option>
+          <option value="resolved">Resolved</option>
+          <option value="closed">Closed</option>
         </select>
         <div id="caseList" class="case-list" aria-live="polite"></div>
       </aside>
@@ -179,8 +184,9 @@
         <div class="page-heading">
           <div>
             <div class="eyebrow">Overview</div>
-            <h1>Good work starts with listening.</h1>
-            <p>Review reports carefully and keep every response respectful.</p>
+            <h1>Your moderation workspace</h1>
+            <p>Start with new reports, review the evidence, then send a clear update.</p>
+            <p class="workspace-help"><strong>Quick guide:</strong> 1. Choose a report. 2. Read the details and review evidence. 3. Update its status or message the reporter.</p>
           </div>
         </div>
         <section class="stats" aria-label="Report summary">
