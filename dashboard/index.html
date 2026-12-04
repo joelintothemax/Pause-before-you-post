@@ -61,7 +61,14 @@
       .search-wrap { position: relative; margin-bottom: 12px; }
       .search-wrap .field { margin: 0; padding-left: 37px; background: #fafaff; }
       .search-icon { position: absolute; left: 13px; top: 10px; color: #8989a1; font-size: 16px; pointer-events: none; }
-      .case-list { max-height: calc(100vh - 300px); overflow: auto; padding-right: 3px; }
+      .case-list { max-height: calc(100vh - 360px); min-height: 180px; overflow: auto; padding-right: 3px; }
+      .case-count { color: var(--muted); font-size: 11px; margin: -8px 0 10px; }
+      .quick-views { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+      .quick-view { border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #55566f; padding: 7px 10px; font-size: 11px; font-weight: 700; }
+      .quick-view.selected { background: var(--brand-soft); border-color: #c9c4f7; color: var(--brand-dark); }
+      .empty-state { text-align: center; padding: 24px 12px; color: var(--muted); }
+      .empty-state strong { display: block; color: var(--ink); font-size: 13px; }
+      .empty-state p { font-size: 12px; margin: 6px 0 14px; }
       .case { display: block; width: 100%; text-align: left; color: var(--ink); background: #fff; border: 1px solid var(--line); margin: 9px 0; padding: 13px; border-radius: 12px; transition: border .15s, background .15s, box-shadow .15s; }
       .case:hover { border-color: #c9c4f7; background: #fcfbff; }
       .case.active { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 3px 0 var(--brand); }
@@ -166,9 +173,16 @@
         <div class="search-wrap">
           <span class="search-icon" aria-hidden="true">⌕</span>
           <label class="sr-only" for="search">Search reports</label>
-          <input id="search" class="field" type="search" placeholder="Search reference or keyword…" autocomplete="off" />
+          <input id="search" class="field" type="search" placeholder="Search by reference or words…" autocomplete="off" />
         </div>
-        <label for="filter">Filter by status</label>
+        <div class="quick-views" role="group" aria-label="Quick report views">
+          <button class="quick-view selected" type="button" data-quick-view="all" aria-pressed="true">All</button>
+          <button class="quick-view" type="button" data-quick-view="needs" aria-pressed="false">Needs attention</button>
+          <button class="quick-view" type="button" data-quick-view="priority" aria-pressed="false">High priority</button>
+          <button class="quick-view" type="button" data-quick-view="resolved" aria-pressed="false">Resolved</button>
+        </div>
+        <div class="case-count" id="caseCount" aria-live="polite">0 reports</div>
+        <label for="filter">Or filter by status</label>
         <select id="filter" class="field">
           <option value="">All statuses</option>
           <option value="submitted">New reports</option>
@@ -186,11 +200,11 @@
             <div class="eyebrow">Overview</div>
             <h1>Your moderation workspace</h1>
             <p>Start with new reports, review the evidence, then send a clear update.</p>
-            <p class="workspace-help"><strong>Quick guide:</strong> 1. Choose a report. 2. Read the details and review evidence. 3. Update its status or message the reporter.</p>
+            <p class="workspace-help"><strong>How to use this page:</strong> Choose a report on the left, review its details and evidence, then update the case or send the reporter a message. Use the quick views to find reports that need attention.</p>
           </div>
         </div>
         <section class="stats" aria-label="Report summary">
-          <article class="panel stat"><span class="stat-label">Reports in view</span><strong class="stat-value" id="statTotal">—</strong><span class="stat-hint">Matching current filter</span></article>
+          <article class="panel stat"><span class="stat-label">Reports in selected status</span><strong class="stat-value" id="statTotal">—</strong><span class="stat-hint">Matching current filter</span></article>
           <article class="panel stat"><span class="stat-label">Awaiting review</span><strong class="stat-value" id="statSubmitted">—</strong><span class="stat-hint">New submissions</span></article>
           <article class="panel stat"><span class="stat-label">Under review</span><strong class="stat-value" id="statReview">—</strong><span class="stat-hint">Active cases</span></article>
           <article class="panel stat"><span class="stat-label">High priority</span><strong class="stat-value" id="statPriority">—</strong><span class="stat-hint">Urgent or high urgency</span></article>
