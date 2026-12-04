@@ -11,6 +11,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const byId = (id) => document.getElementById(id);
 let reportsCache = [];
 let selectedReportId = null;
+let activeQuickView = "all";
 let authGeneration = 0;
 let activeUserId = null;
 const listRequests = createLatestRequestGate();
@@ -215,11 +216,35 @@ function updateDashboardStats(reports) {
 function renderCaseList() {
   const caseList = byId("caseList");
   const query = byId("search").value.trim().toLowerCase();
-  const filtered = filterReports(reportsCache, query);
+  const searched = filterReports(reportsCache, query);
+  const filtered = searched.filter((report) => {
+    if (activeQuickView === "needs") return ["submitted", "action_required"].includes(report.status);
+    if (activeQuickView === "priority") return ["urgent", "high"].includes(report.urgency);
+    if (activeQuickView === "resolved") return ["resolved", "closed"].includes(report.status);
+    return true;
+  });
   caseList.replaceChildren();
+  byId("caseCount").textContent = `${filtered.length} ${filtered.length === 1 ? "report" : "reports"}`;
+  for (const quickButton of document.querySelectorAll("[data-quick-view]")) {
+    const active = quickButton.dataset.quickView === activeQuickView;
+    quickButton.classList.toggle("selected", active);
+    quickButton.setAttribute("aria-pressed", String(active));
+  }
 
   if (!filtered.length) {
-    caseList.append(makeElement("p", query ? "No reports match your search." : "No reports in this view yet.", "empty"));
+    const empty = makeElement("div", undefined, "empty-state");
+    const title = makeElement("strong", query || activeQuickView !== "all" ? "No matching reports" : "You're all caught up");
+    const description = makeElement("p", query || activeQuickView !== "all" ? "Try another search or choose a different view." : "There are no reports in this list right now.");
+    empty.append(title, description);
+    if (query || activeQuickView !== "all" || byId("filter").value) {
+      addButton(empty, "Clear search and filters", async () => {
+        byId("search").value = "";
+        byId("filter").value = "";
+        activeQuickView = "all";
+        await refresh();
+      }, "button button-secondary");
+    }
+    caseList.append(empty);
     return;
   }
 
@@ -350,7 +375,7 @@ function renderMessages(messages) {
 function renderHistory(updates) {
   const list = document.createElement("div");
   for (const update of updates || []) {
-    const summary = update.status || "Update";
+    const summary = statusLabel(update.status || "Update");
     const publicMessage = update.public_message || "";
     const internalNote = update.internal_note ? ` · Internal: ${update.internal_note}` : "";
     list.append(makeElement("p", `${summary} · ${publicMessage}${internalNote}`));
@@ -412,9 +437,11 @@ async function openReport(reportId) {
   }
   const publicMessage = document.createElement("textarea");
   const internalNote = document.createElement("textarea");
-  addLabeledControl(panel, "Status", status, "status");
-  addLabeledControl(panel, "Public update to reporter", publicMessage, "pub");
-  addLabeledControl(panel, "Internal moderator note", internalNote, "note");
+  addLabeledControl(panel, "Case status", status, "status");
+  publicMessage.placeholder = "Write a short update the reporter can see.";
+  internalNote.placeholder = "For moderators only. Never shown to the reporter.";
+  addLabeledControl(panel, "Message to the reporter (optional)", publicMessage, "pub");
+  addLabeledControl(panel, "Private moderator note (optional)", internalNote, "note");
   addGuardedButton(panel, "Save update", async () => {
     await call({
       action: "update",
@@ -425,12 +452,12 @@ async function openReport(reportId) {
     });
     await openReport(reportId);
     await refresh();
-  });
+  }, "button");
 
-  addSection(panel, "Anonymous messages", renderMessages(detail.messages));
+  addSection(panel, "Private conversation with reporter", renderMessages(detail.messages));
   const reply = document.createElement("textarea");
   reply.placeholder = "Reply privately to the reporter";
-  addLabeledControl(panel, "Private reply", reply, "reply");
+  addLabeledControl(panel, "Your private reply", reply, "reply");
   addGuardedButton(panel, "Send reply", async () => {
     const message = reply.value.trim();
     if (!message) throw new Error("Enter a reply before sending.");
@@ -507,6 +534,12 @@ byId("logout").addEventListener("click", () => runSafely(async () => {
 byId("refresh").addEventListener("click", () => runSafely(refresh));
 byId("filter").addEventListener("change", () => runSafely(refresh));
 byId("search").addEventListener("input", renderCaseList);
+for (const quickButton of document.querySelectorAll("[data-quick-view]")) {
+  quickButton.addEventListener("click", () => {
+    activeQuickView = quickButton.dataset.quickView;
+    renderCaseList();
+  });
+}
 supabase.auth.onAuthStateChange((_event, session) => {
   authGeneration += 1;
   listRequests.invalidate();
