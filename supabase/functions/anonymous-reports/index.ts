@@ -295,7 +295,10 @@ Deno.serve(async (req) => {
   const response = await handler(req);
   const origin = req.headers.get("origin");
   response.headers.delete("Access-Control-Allow-Origin");
-  if (origin && allowedOrigins.has(origin)) response.headers.set("Access-Control-Allow-Origin", origin);
+  // If the exact-origin allowlist has not yet been configured, use wildcard CORS.
+  // This does not grant access: moderator actions still require a verified staff JWT and role.
+  if (origin && allowedOrigins.size === 0) response.headers.set("Access-Control-Allow-Origin", "*");
+  else if (origin && allowedOrigins.has(origin)) response.headers.set("Access-Control-Allow-Origin", origin);
   response.headers.set("Vary", "Origin");
   return response;
 });
