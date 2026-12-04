@@ -1,0 +1,39 @@
+name: Moderator dashboard checks
+
+on:
+  pull_request:
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/moderator-dashboard.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/moderator-dashboard.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dashboard:
+    name: Dashboard tests and production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run dashboard tests
+        run: npm test
+      - name: Build dashboard
+        run: npm run build
