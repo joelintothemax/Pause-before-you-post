@@ -417,7 +417,7 @@ private fun EvidenceUploadPanel(receipt: SubmissionReceipt, localReportId: Strin
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Attach evidence", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Text("Photos, screenshots, videos or PDF files. Maximum 100 MB per file. Do not upload intimate images or child sexual exploitation material.", color = Muted, fontSize = 12.sp)
+            Text("Photos, screenshots, videos or PDF files. Maximum 100 MB per file. Add files one at a time; you can repeat this for more evidence. Do not upload intimate images or child sexual exploitation material.", color = Muted, fontSize = 12.sp)
             Text("Uploaded files and evidence links are also copied into encrypted, private storage on this phone when available. You can remove the local copy from Saved reports.", color = Muted, fontSize = 12.sp)
             OutlinedButton(enabled = !archivePending, onClick = { picker.launch(arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (selected == null) "Choose evidence file" else "Choose a different file")
