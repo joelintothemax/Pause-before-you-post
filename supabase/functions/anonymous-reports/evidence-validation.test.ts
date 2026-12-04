@@ -1,5 +1,10 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { evidenceMetadataMatches } from "./evidence-validation.ts";
+
+function assertEquals(actual: unknown, expected: unknown): void {
+  if (actual !== expected) {
+    throw new Error(`Expected ${String(expected)}, received ${String(actual)}`);
+  }
+}
 
 Deno.test("accepts matching evidence size and MIME type", () => {
   assertEquals(evidenceMetadataMatches(2048, "image/jpeg", 2048, "image/jpeg"), true);
