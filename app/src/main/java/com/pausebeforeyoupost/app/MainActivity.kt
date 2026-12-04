@@ -73,7 +73,14 @@ private fun PauseApp() {
                             selected = screen == target,
                             onClick = { screen = target },
                             icon = { Icon(icon, contentDescription = label) },
-                            label = { Text(label, fontSize = 10.sp) }
+                            label = { Text(label, fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Purple,
+                                selectedTextColor = Purple,
+                                unselectedIconColor = Muted,
+                                unselectedTextColor = Muted,
+                                indicatorColor = Color(0xFFEEECFF)
+                            )
                         )
                     }
                 }
@@ -91,16 +98,8 @@ private fun PauseApp() {
                     initialArea = reportArea
                 )
                 Screen.TRACK -> TrackScreen(Modifier.padding(padding))
-                Screen.LEARN -> InfoScreen(
-                    Modifier.padding(padding),
-                    "Learn and stay safe",
-                    "Practical guidance on cyberbullying, harassment, digital footprints, responsible posting and how to preserve evidence safely will appear here."
-                )
-                Screen.HELP -> InfoScreen(
-                    Modifier.padding(padding),
-                    "Help and urgent support",
-                    "If you are in immediate danger, contact appropriate local emergency services or a trusted adult. This app is not an emergency response service and does not automatically contact emergency services."
-                )
+                Screen.LEARN -> LearnScreen(Modifier.padding(padding))
+                Screen.HELP -> HelpScreen(Modifier.padding(padding))
                 Screen.SAVED -> SavedReportsScreen(
                     modifier = Modifier.padding(padding),
                     onBack = { screen = Screen.HOME }
@@ -536,7 +535,7 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
             onValueChange = { reference = it.uppercase(); result = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Report reference") },
+            label = { Text("Report reference number") },
             placeholder = { Text("PBP-1234567890ABCDEF") }
         )
         OutlinedTextField(
@@ -544,7 +543,8 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
             onValueChange = { code = it.lowercase(); result = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Private tracking code") }
+            label = { Text("Private tracking code") },
+            supportingText = { Text("Enter the private code shown once after you submitted the report. Treat it like a password.") }
         )
         if (error != null) Text(error!!, color = Color(0xFFB3261E), fontSize = 13.sp)
         Button(
@@ -573,6 +573,7 @@ private fun TrackScreen(modifier: Modifier = Modifier) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text(report.referenceCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Status: " + report.status.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = Teal, fontWeight = FontWeight.Bold)
+                    if (report.submittedAt.isNotBlank()) Text("Submitted: ${report.submittedAt}", color = Muted, fontSize = 12.sp)
                     if (report.updates.isEmpty()) Text("There are no public updates yet.", color = Muted, fontSize = 13.sp)
                     report.updates.forEach { Text("• $it", color = Ink, fontSize = 13.sp) }
                 }
@@ -736,9 +737,69 @@ private fun formatByteCount(bytes: Long): String = when {
 }
 
 @Composable
-private fun InfoScreen(modifier: Modifier, title: String, body: String) {
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(title, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(body, color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
+private fun LearnScreen(modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Learn and stay safe", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Practical steps for safer school and online spaces.", color = Muted, fontSize = 14.sp)
+        GuidanceCard("Recognise harmful behaviour", "Bullying can be repeated behaviour intended to hurt, intimidate or exclude someone. Online abuse can include threats, impersonation, sharing private information, blackmail or repeated unwanted messages. You do not have to decide which label fits before asking for help.", Icons.Default.Shield)
+        GuidanceCard("Pause before sharing", "Before posting or forwarding, ask whether the content is true, necessary and respectful. Do not share private messages, personal details or humiliating content without permission. A deleted post may already have been copied or screenshotted.", Icons.Default.PhoneAndroid)
+        GuidanceCard("Preserve evidence safely", "Keep relevant screenshots, dates, usernames, links and context. Do not edit the original evidence. Store it somewhere private and share it only with a trusted person or authorised moderation team. Never forward intimate images or sexual content involving a child.", Icons.Default.Info)
+        GuidanceCard("Protect your accounts", "Use a strong, unique password and enable two-step verification where available. Review who can see your posts, tag you or message you. Block and report abusive accounts when it is safe to do so.", Icons.Default.Lock)
+        GuidanceCard("You are not to blame", "Being targeted is not your fault. Consider speaking with a trusted adult, teacher, counsellor or safeguarding lead. If you feel unsafe, prioritise getting to a safe place over collecting more evidence.", Icons.Default.Message)
+    }
+}
+
+@Composable
+private fun HelpScreen(modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Help and support", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("You can ask for help without creating an account. Share only what is necessary.", color = Muted, fontSize = 14.sp)
+        Surface(color = Color(0xFFFFF2E9), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFF9B4B35))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Immediate danger", color = Color(0xFF9B4B35), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                Text("This app is not an emergency service and is not monitored as a live emergency line. If someone is in immediate danger, move to a safer place if possible and contact local emergency services or a trusted adult now. Do not wait for an app response.", color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
+        GuidanceCard("How reporting works", "Choose At school or On social media, select the closest category and describe what happened. You can submit anonymously. Save both the report reference number and private tracking code shown after submission.", Icons.Default.Info)
+        GuidanceCard("How to track a report", "Open Track and enter both details exactly as shown on your receipt. The private tracking code protects access to updates and private messages. Do not send it to anyone claiming they can recover it for you.", Icons.Default.Lock)
+        GuidanceCard("Talk to someone you trust", "You may also speak with a parent or guardian, teacher, school counsellor, safeguarding lead or another trusted adult. If the situation involves threats, coercion or blackmail, ask for help rather than responding or negotiating alone.", Icons.Default.Message)
+        GuidanceCard("Evidence and privacy", "Share only relevant evidence. Avoid adding your full name, home address, phone number or passwords unless absolutely necessary. Do not upload intimate images or child sexual exploitation material. The moderation team may need time to review reports.", Icons.Default.Shield)
+        Text("For technical problems with submitting or tracking, check your internet connection and try again. If a file upload fails, keep the selected file and retry; do not repeatedly submit a new report for the same incident.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+    }
+}
+
+@Composable
+private fun GuidanceCard(
+    title: String,
+    body: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.size(38.dp).background(Color(0xFFEEECFF), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Purple)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(body, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
     }
 }
