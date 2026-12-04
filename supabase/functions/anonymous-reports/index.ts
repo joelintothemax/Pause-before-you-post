@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
+import { evidenceMetadataMatches } from "./evidence-validation.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -256,7 +257,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
     const actualSize = Number(objectInfo.size);
     const actualType = String(objectInfo.contentType ?? "").toLowerCase();
-    if (actualSize !== Number(evidenceRow.byte_size) || actualType !== String(evidenceRow.content_type).toLowerCase()) {
+    if (!evidenceMetadataMatches(evidenceRow.byte_size, evidenceRow.content_type, actualSize, actualType)) {
       const { error: removeError } = await db.storage.from("report-evidence").remove([path]);
       if (removeError) console.error("Mismatched evidence cleanup failed", removeError.message);
       const { error: rejectError } = await db.from("report_evidence").update({ upload_state: "rejected" })
