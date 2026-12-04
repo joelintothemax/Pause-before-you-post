@@ -1,0 +1,5 @@
+[functions.anonymous-reports]
+verify_jwt = false
+
+[functions.moderator-api]
+verify_jwt = false
