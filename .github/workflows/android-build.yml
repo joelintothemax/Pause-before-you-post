@@ -26,6 +26,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - name: Run Android unit tests
+        run: gradle --no-daemon testDebugUnitTest
       - name: Assemble debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload debug APK
@@ -54,3 +56,5 @@ jobs:
         run: npm test
       - name: Build moderator dashboard
         run: npm run build
+      - name: Audit dashboard dependencies
+        run: npm audit --audit-level=high
