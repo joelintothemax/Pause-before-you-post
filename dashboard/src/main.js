@@ -1,6 +1,7 @@
 import { safeHttpsUrl } from "./security.js";
 import { createClient } from "@supabase/supabase-js";
 import { createLatestRequestGate, createSingleFlightAction } from "./single-flight.js";
+import { filterReports, summarizeReports } from "./report-view-model.js";
 
 const SUPABASE_URL = "https://pimkmtudpdqunflyfrac.supabase.co";
 const SUPABASE_KEY = "sb_publishable_akqxl8cDFy_-kN74bkhN1A_sqfZtVyT";
@@ -8,6 +9,7 @@ const MODERATOR_API = `${SUPABASE_URL}/functions/v1/moderator-api`;
 const STATUS_OPTIONS = ["submitted", "under_review", "action_required", "resolved", "closed"];
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const byId = (id) => document.getElementById(id);
+let reportsCache = [];
 let selectedReportId = null;
 let authGeneration = 0;
 let activeUserId = null;
@@ -114,6 +116,8 @@ function resetDetailPanel() {
 
 function clearCaseData() {
   selectedReportId = null;
+  reportsCache = [];
+  updateDashboardStats([]);
   byId("caseList").replaceChildren();
   resetDetailPanel();
 }
@@ -162,25 +166,26 @@ function makeDecisionButtons(parent, decisions, action) {
   }
 }
 
-async function refresh() {
-  const requestId = listRequests.begin();
-  const requestAuthGeneration = authGeneration;
-  let result;
-  try {
-    result = await call({
-      action: "list",
-      status: byId("filter").value || undefined,
-    });
-  } catch (error) {
-    if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
-    throw error;
-  }
-  if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+function updateDashboardStats(reports) {
+  const summary = summarizeReports(reports);
+  byId("statTotal").textContent = String(summary.total);
+  byId("statSubmitted").textContent = String(summary.submitted);
+  byId("statReview").textContent = String(summary.underReview);
+  byId("statPriority").textContent = String(summary.highPriority);
+}
 
+function renderCaseList() {
   const caseList = byId("caseList");
+  const query = byId("search").value.trim().toLowerCase();
+  const filtered = filterReports(reportsCache, query);
   caseList.replaceChildren();
 
-  for (const report of result.reports || []) {
+  if (!filtered.length) {
+    caseList.append(makeElement("p", query ? "No reports match your search." : "No reports in this view yet.", "empty"));
+    return;
+  }
+
+  for (const report of filtered) {
     const button = makeElement("button", undefined, "case");
     button.type = "button";
     button.dataset.reportId = String(report.id);
@@ -198,12 +203,32 @@ async function refresh() {
     const category = report.report_categories?.label || report.area || "Uncategorised";
     const summary = makeElement("p", `${category} · ${report.status || "unknown"}`);
     const created = makeElement("small", formattedDate(report.created_at));
-    const preview = makeElement("p", String(report.description || "").slice(0, 130), "muted");
+    const preview = makeElement("p", String(report.description || "").slice(0, 130), "muted case-preview");
     button.append(row, summary, created, preview);
     button.addEventListener("click", () => runSafely(() => openReport(report.id)));
     caseList.append(button);
   }
   updateCaseSelection();
+}
+
+async function refresh() {
+  const requestId = listRequests.begin();
+  const requestAuthGeneration = authGeneration;
+  let result;
+  try {
+    result = await call({
+      action: "list",
+      status: byId("filter").value || undefined,
+    });
+  } catch (error) {
+    if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+    throw error;
+  }
+  if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+
+  reportsCache = result.reports || [];
+  updateDashboardStats(reportsCache);
+  renderCaseList();
 }
 
 function renderEvidence(evidenceItems, links, reportId) {
@@ -409,6 +434,7 @@ byId("logout").addEventListener("click", () => runSafely(async () => {
 }));
 byId("refresh").addEventListener("click", () => runSafely(refresh));
 byId("filter").addEventListener("change", () => runSafely(refresh));
+byId("search").addEventListener("input", renderCaseList);
 supabase.auth.onAuthStateChange((_event, session) => {
   authGeneration += 1;
   listRequests.invalidate();
