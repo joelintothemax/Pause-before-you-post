@@ -97,7 +97,8 @@ object ReportApi {
         )
     }
 
-    suspend fun uploadEvidence(context: Context, reference: String, trackingCode: String, uri: Uri, localReportId: String?): EvidenceUploadResult = withContext(Dispatchers.IO) {
+    suspend fun uploadEvidence(context: Context, reference: String, trackingCode: String, uri: Uri, localReportId: String?, onProgress: (String) -> Unit = {}): EvidenceUploadResult = withContext(Dispatchers.IO) {
+        onProgress("Checking file type and size…")
         val resolver = context.contentResolver
         val mime = resolver.getType(uri) ?: throw IllegalArgumentException("Unsupported file type.")
         val allowed = setOf("image/jpeg","image/png","image/webp","video/mp4","video/quicktime","application/pdf")
@@ -113,9 +114,11 @@ object ReportApi {
             } ?: throw IllegalStateException("Cannot read selected file.")
             if (size <= 0L) throw IllegalArgumentException("Choose a non-empty evidence file.")
 
+            onProgress("Preparing a secure upload…")
             val prepared = post(JSONObject().put("action","evidence_prepare").put("reference_code",reference).put("tracking_code",trackingCode).put("file_name",filename).put("content_type",mime).put("byte_size",size))
             val uploadUrl = parseTrustedEvidenceUploadUrl(prepared.getString("signed_url"))
                 ?: throw IllegalStateException("The evidence service returned an invalid upload URL.")
+            onProgress("Uploading your file… Keep the app open.")
             val connection = uploadUrl.openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "PUT"
@@ -132,7 +135,9 @@ object ReportApi {
             } finally {
                 connection.disconnect()
             }
+            onProgress("Finalising the upload for moderator review…")
             post(JSONObject().put("action","evidence_complete").put("reference_code",reference).put("tracking_code",trackingCode).put("path",prepared.getString("path")))
+            onProgress("Saving an encrypted copy on this phone…")
             if (localReportId == null) {
                 EvidenceUploadResult(filename, false, "The report could not be saved to this phone, so this evidence has no local copy.")
             } else {
