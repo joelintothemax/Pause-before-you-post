@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -195,6 +197,7 @@ private fun ReportChoice(
 @Composable
 private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var area by remember(initialArea) { mutableStateOf(initialArea) }
     var categories by remember { mutableStateOf<List<ReportCategory>>(emptyList()) }
@@ -275,8 +278,10 @@ private fun ReportScreen(modifier: Modifier = Modifier, initialArea: ReportArea)
                     Text("Report submitted", color = Teal, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Reference code", color = Muted, fontSize = 12.sp)
                     Text(receipt!!.referenceCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(receipt!!.referenceCode)) }) { Text("Copy reference number") }
                     Text("Private tracking code — save this now", color = Muted, fontSize = 12.sp)
                     Text(receipt!!.trackingCode, color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(receipt!!.trackingCode)) }) { Text("Copy private tracking code") }
                     Text(receipt!!.warning, color = Color(0xFF9B4B35), fontSize = 12.sp)
                     if (localSaveMessage != null) {
                         Text(localSaveMessage!!, color = if (savedReportId != null) Teal else Color(0xFF9B4B35), fontSize = 12.sp)
