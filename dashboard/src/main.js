@@ -72,6 +72,15 @@ async function call(body) {
   return result;
 }
 
+function statusLabel(value) {
+  const labels = { submitted: "New report", under_review: "Under review", action_required: "Action needed", resolved: "Resolved", closed: "Closed" };
+  return labels[value] || String(value || "Unknown").replaceAll("_", " ");
+}
+
+function urgencyLabel(value) {
+  return ({ urgent: "Urgent", high: "High priority", normal: "Normal" })[value] || String(value || "Unrated");
+}
+
 function formattedDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
@@ -224,13 +233,13 @@ function renderCaseList() {
 
     const row = makeElement("div", undefined, "row");
     const reference = makeElement("b", report.reference_code || "Unknown reference");
-    const urgency = makeElement("span", report.urgency || "unknown", "pill");
+    const urgency = makeElement("span", urgencyLabel(report.urgency), "pill");
     const urgencyStyle = urgencyClass(report.urgency);
     if (urgencyStyle) urgency.classList.add(urgencyStyle);
     row.append(reference, urgency);
 
     const category = report.report_categories?.label || report.area || "Uncategorised";
-    const summary = makeElement("p", `${category} · ${report.status || "unknown"}`);
+    const summary = makeElement("p", `${category} · ${statusLabel(report.status)}`);
     const created = makeElement("small", formattedDate(report.created_at));
     const preview = makeElement("p", String(report.description || "").slice(0, 130), "muted case-preview");
     button.append(row, summary, created, preview);
@@ -281,7 +290,7 @@ function renderEvidence(evidenceItems, links, reportId) {
     ));
     item.append(makeElement(
       "small",
-      `Upload status: ${String(evidence.upload_state || "unknown").replaceAll("_", " ")} · Added ${formattedDate(evidence.created_at)}`,
+      `Upload status: ${statusLabel(evidence.upload_state)} · Added ${formattedDate(evidence.created_at)}`,
       "muted",
     ));
 
@@ -372,7 +381,7 @@ async function openReport(reportId) {
   reportTitle.id = "detailTitle";
   headingRow.append(reportTitle);
   addButton(headingRow, "Copy reference", () => copyText(report.reference_code), "alt");
-  const urgency = makeElement("span", report.urgency || "unknown", "pill");
+  const urgency = makeElement("span", urgencyLabel(report.urgency), "pill");
   const urgencyStyle = urgencyClass(report.urgency);
   if (urgencyStyle) urgency.classList.add(urgencyStyle);
   headingRow.append(urgency);
@@ -396,7 +405,7 @@ async function openReport(reportId) {
 
   const status = document.createElement("select");
   for (const value of STATUS_OPTIONS) {
-    const option = makeElement("option", value);
+    const option = makeElement("option", statusLabel(value));
     option.value = value;
     option.selected = value === report.status;
     status.append(option);
