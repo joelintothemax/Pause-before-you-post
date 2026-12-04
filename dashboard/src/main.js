@@ -162,25 +162,30 @@ function makeDecisionButtons(parent, decisions, action) {
   }
 }
 
-async function refresh() {
-  const requestId = listRequests.begin();
-  const requestAuthGeneration = authGeneration;
-  let result;
-  try {
-    result = await call({
-      action: "list",
-      status: byId("filter").value || undefined,
-    });
-  } catch (error) {
-    if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
-    throw error;
-  }
-  if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+function updateDashboardStats(reports) {
+  byId("statTotal").textContent = String(reports.length);
+  byId("statSubmitted").textContent = String(reports.filter((report) => report.status === "submitted").length);
+  byId("statReview").textContent = String(reports.filter((report) => report.status === "under_review").length);
+  byId("statPriority").textContent = String(reports.filter((report) => ["urgent", "high"].includes(report.urgency)).length);
+}
 
+function renderCaseList() {
   const caseList = byId("caseList");
+  const query = byId("search").value.trim().toLowerCase();
+  const reports = window.__pbpReports || [];
+  const filtered = reports.filter((report) => {
+    const searchable = [report.reference_code, report.description, report.area, report.report_categories?.label, report.status]
+      .filter(Boolean).join(" ").toLowerCase();
+    return searchable.includes(query);
+  });
   caseList.replaceChildren();
 
-  for (const report of result.reports || []) {
+  if (!filtered.length) {
+    caseList.append(makeElement("p", query ? "No reports match your search." : "No reports in this view yet.", "empty"));
+    return;
+  }
+
+  for (const report of filtered) {
     const button = makeElement("button", undefined, "case");
     button.type = "button";
     button.dataset.reportId = String(report.id);
@@ -198,12 +203,32 @@ async function refresh() {
     const category = report.report_categories?.label || report.area || "Uncategorised";
     const summary = makeElement("p", `${category} · ${report.status || "unknown"}`);
     const created = makeElement("small", formattedDate(report.created_at));
-    const preview = makeElement("p", String(report.description || "").slice(0, 130), "muted");
+    const preview = makeElement("p", String(report.description || "").slice(0, 130), "muted case-preview");
     button.append(row, summary, created, preview);
     button.addEventListener("click", () => runSafely(() => openReport(report.id)));
     caseList.append(button);
   }
   updateCaseSelection();
+}
+
+async function refresh() {
+  const requestId = listRequests.begin();
+  const requestAuthGeneration = authGeneration;
+  let result;
+  try {
+    result = await call({
+      action: "list",
+      status: byId("filter").value || undefined,
+    });
+  } catch (error) {
+    if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+    throw error;
+  }
+  if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
+
+  window.__pbpReports = result.reports || [];
+  updateDashboardStats(window.__pbpReports);
+  renderCaseList();
 }
 
 function renderEvidence(evidenceItems, links, reportId) {
@@ -409,6 +434,7 @@ byId("logout").addEventListener("click", () => runSafely(async () => {
 }));
 byId("refresh").addEventListener("click", () => runSafely(refresh));
 byId("filter").addEventListener("change", () => runSafely(refresh));
+byId("search").addEventListener("input", renderCaseList);
 supabase.auth.onAuthStateChange((_event, session) => {
   authGeneration += 1;
   listRequests.invalidate();
