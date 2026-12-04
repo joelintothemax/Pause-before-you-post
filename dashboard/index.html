@@ -129,6 +129,40 @@
         .stat-value { font-size: 23px; }
       }
       @media (max-width: 390px) { .brand-subtitle { display: none; } .page-heading { flex-direction: column; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    
+      /* Moderator workspace upgrade */
+      :root { --brand: #5142c7; --brand-dark: #3f32a8; --canvas: #f4f5fb; --line: #e5e7f0; }
+      body { background: radial-gradient(circle at 85% 0%, #eeedff 0, transparent 28rem), var(--canvas); }
+      .topbar { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(12px); box-shadow: 0 4px 18px rgba(31,31,67,.035); }
+      .workspace { padding-top: 26px; }
+      .sidebar { border-radius: 18px; }
+      .content { min-width: 0; }
+      .stat { position: relative; overflow: hidden; }
+      .stat::after { content: ""; position: absolute; width: 64px; height: 64px; right: -22px; bottom: -28px; border-radius: 50%; background: var(--brand-soft); }
+      .stat-value { position: relative; z-index: 1; }
+      .case { box-shadow: 0 2px 8px rgba(31,31,67,.025); }
+      .case.active { box-shadow: inset 3px 0 var(--brand), 0 5px 16px rgba(81,66,199,.08); }
+      .detail { border-radius: 18px; }
+      .detail .desc { overflow-wrap: anywhere; }
+      .role-notice { max-width: 1540px; margin: 16px auto 0; padding: 11px 18px; color: #514b80; background: #f0eeff; border: 1px solid #ded9ff; border-radius: 12px; font-size: 12px; }
+      .case-count { margin-top: -4px; }
+      .quick-view { transition: background .15s, border-color .15s, color .15s; }
+      .quick-view:hover { border-color: #c9c4f7; }
+      .field { transition: border-color .15s, box-shadow .15s; }
+      .field:focus { border-color: #8b82e8; box-shadow: 0 0 0 3px rgba(91,75,216,.09); outline: none; }
+      .detail section { padding-bottom: 4px; }
+      .detail textarea { line-height: 1.55; }
+      .evidence-item { overflow-wrap: anywhere; }
+      .evidence-item a { display: inline-block; margin: 7px 10px 0 0; font-weight: 700; color: var(--brand-dark); }
+      .bubble { overflow-wrap: anywhere; }
+      @media (max-width: 720px) {
+        .topbar { position: static; }
+        .role-notice { margin: 12px 13px 0; }
+        .workspace { padding-top: 16px; }
+        .sidebar { padding: 16px; }
+        .case-list { max-height: 280px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
     </style>
   </head>
   <body>
@@ -162,6 +196,7 @@
     </section>
 
     <p id="appError" class="error hidden" role="alert"></p>
+    <p id="roleNotice" class="role-notice hidden" role="status"></p>
     <main id="app" class="workspace hidden">
       <aside class="panel sidebar" aria-labelledby="reportsTitle">
         <div class="sidebar-heading">

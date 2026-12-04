@@ -14,6 +14,8 @@ let selectedReportId = null;
 let activeQuickView = "all";
 let authGeneration = 0;
 let activeUserId = null;
+let activeModeratorRole = null;
+let reportLimitReached = false;
 const listRequests = createLatestRequestGate();
 const detailRequests = createLatestRequestGate();
 
@@ -224,7 +226,7 @@ function renderCaseList() {
     return true;
   });
   caseList.replaceChildren();
-  byId("caseCount").textContent = `${filtered.length} ${filtered.length === 1 ? "report" : "reports"}`;
+  byId("caseCount").textContent = `${filtered.length} ${filtered.length === 1 ? "report" : "reports"}${reportLimitReached ? " · showing latest 100" : ""}`;
   for (const quickButton of document.querySelectorAll("[data-quick-view]")) {
     const active = quickButton.dataset.quickView === activeQuickView;
     quickButton.classList.toggle("selected", active);
@@ -290,11 +292,12 @@ async function refresh() {
   if (!listRequests.isCurrent(requestId) || requestAuthGeneration !== authGeneration) return;
 
   reportsCache = result.reports || [];
+  reportLimitReached = reportsCache.length >= 100;
   updateDashboardStats(reportsCache);
   renderCaseList();
 }
 
-function renderEvidence(evidenceItems, links, reportId) {
+function renderEvidence(evidenceItems, links, reportId, canReviewEvidence) {
   const evidenceList = document.createElement("div");
   const files = evidenceItems || [];
   const evidenceLinks = links || [];
@@ -346,14 +349,22 @@ function renderEvidence(evidenceItems, links, reportId) {
     if (evidence.quarantine_url) appendSafeLink(item, evidence.quarantine_url, " Download for controlled safety scan");
 
     if (evidence.upload_state === "quarantined") {
-      makeDecisionButtons(
-        item,
-        [["approve", "Approve evidence"], ["reject", "Reject evidence"]],
-        async (decision) => {
-          await call({ action: "evidence_review", report_id: reportId, evidence_id: evidence.id, decision });
-          await openReport(reportId);
-        },
-      );
+      if (canReviewEvidence) {
+        makeDecisionButtons(
+          item,
+          [["approve", "Approve evidence"], ["reject", "Reject evidence"]],
+          async (decision) => {
+            const prompt = decision === "approve"
+              ? "Approve this evidence for normal moderator viewing? Only approve after the safeguarding review is complete."
+              : "Reject this evidence? It will remain unavailable to the moderation team.";
+            if (!window.confirm(prompt)) return;
+            await call({ action: "evidence_review", report_id: reportId, evidence_id: evidence.id, decision });
+            await openReport(reportId);
+          },
+        );
+      } else {
+        item.append(makeElement("p", "A safeguarding lead or administrator must review this quarantined file.", "muted"));
+      }
     }
     evidenceList.append(item);
   }
@@ -364,14 +375,19 @@ function renderEvidence(evidenceItems, links, reportId) {
 
     if (link.review_state === "approved") appendSafeLink(item, link.url, " Open approved link");
     if (link.review_state === "pending") {
-      makeDecisionButtons(
-        item,
-        [["approve", "Approve link"], ["reject", "Reject link"]],
-        async (decision) => {
-          await call({ action: "link_review", report_id: reportId, link_id: link.id, decision });
-          await openReport(reportId);
-        },
-      );
+      if (canReviewEvidence) {
+        makeDecisionButtons(
+          item,
+          [["approve", "Approve link"], ["reject", "Reject link"]],
+          async (decision) => {
+            if (!window.confirm(decision === "approve" ? "Approve this evidence link?" : "Reject this evidence link?")) return;
+            await call({ action: "link_review", report_id: reportId, link_id: link.id, decision });
+            await openReport(reportId);
+          },
+        );
+      } else {
+        item.append(makeElement("span", " Link review is reserved for a safeguarding lead or administrator.", "muted"));
+      }
     }
     evidenceList.append(item);
   }
@@ -448,7 +464,7 @@ async function openReport(reportId) {
   }
   addSection(panel, "Report information", context);
   addSection(panel, "Incident description", makeElement("div", report.description || "No description provided.", "desc"));
-  addSection(panel, "Evidence", renderEvidence(detail.evidence, detail.links, reportId));
+  addSection(panel, "Evidence", renderEvidence(detail.evidence, detail.links, reportId, ["safeguarding_lead", "administrator"].includes(activeModeratorRole)));
 
   const status = document.createElement("select");
   for (const value of STATUS_OPTIONS) {
@@ -511,7 +527,15 @@ async function sync() {
     try {
       const identity = await call({ action: "me" });
       const moderator = identity.moderator || {};
+      activeModeratorRole = moderator.role || null;
       byId("moderatorIdentity").textContent = [moderator.name, moderator.role?.replaceAll("_", " ")].filter(Boolean).join(" · ");
+      const roleNotice = byId("roleNotice");
+      roleNotice.textContent = activeModeratorRole === "reviewer"
+        ? "Reviewer access: urgent reports and evidence approval are restricted. Escalate safeguarding concerns to a safeguarding lead."
+        : activeModeratorRole === "safeguarding_lead" || activeModeratorRole === "administrator"
+          ? "Safeguarding access: review quarantined evidence carefully. Only approve files after the required safety checks."
+          : "Staff access is active. Handle report details and private messages as confidential information.";
+      roleNotice.classList.remove("hidden");
     } catch (error) {
       if (requestAuthGeneration !== authGeneration) return;
       throw error;
@@ -519,6 +543,9 @@ async function sync() {
     if (requestAuthGeneration !== authGeneration) return;
     await refresh();
   } else {
+    activeModeratorRole = null;
+    reportLimitReached = false;
+    byId("roleNotice").classList.add("hidden");
     byId("moderatorIdentity").textContent = "";
     listRequests.invalidate();
     detailRequests.invalidate();
