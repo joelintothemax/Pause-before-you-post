@@ -3,65 +3,153 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pause Before You Post · Moderator</title>
+    <meta name="theme-color" content="#17172f" />
+    <meta name="description" content="Secure moderation workspace for Pause Before You Post." />
+    <title>Moderator workspace · Pause Before You Post</title>
     <style>
+      :root {
+        color-scheme: light;
+        --ink: #20213a;
+        --muted: #777991;
+        --line: #e8e8f0;
+        --surface: #fff;
+        --canvas: #f6f6fb;
+        --brand: #5b4bd8;
+        --brand-dark: #4536bc;
+        --brand-soft: #f0eeff;
+        --danger: #bd3b4b;
+        --warning: #9b6500;
+        --shadow: 0 12px 32px rgba(31, 31, 67, .06);
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; background: #f4f6fa; color: #17243a; font: 15px system-ui; }
-      header { background: white; padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e7ef; }
-      h1, h2, h3, p { margin-top: 0; }
-      .brand { font-weight: 900; color: #6558d3; font-size: 22px; }
-      .muted, small { color: #758197; }
-      .wrap { max-width: 1400px; margin: 22px auto; padding: 0 16px; display: grid; grid-template-columns: 350px 1fr; gap: 16px; }
-      .panel { background: white; border: 1px solid #e3e8ef; border-radius: 16px; padding: 18px; }
-      .login { max-width: 420px; margin: 10vh auto; }
-      .field { display: block; width: 100%; padding: 12px; border: 1px solid #dce2eb; border-radius: 9px; margin: 7px 0 14px; font: inherit; }
-      button { background: #6558d3; color: white; border: 0; padding: 11px 15px; border-radius: 9px; font-weight: 700; cursor: pointer; }
-      button:disabled { opacity: .65; cursor: wait; }
-      button.alt { background: #edf0f6; color: #26334a; }
-      .case { display: block; width: 100%; text-align: left; background: white; color: #17243a; border: 1px solid #e4e8ef; margin: 9px 0; padding: 13px; border-radius: 10px; }
-      .case.active { border-color: #6558d3; background: #f8f7ff; }
-      .pill { font-size: 10px; text-transform: uppercase; padding: 4px 8px; border-radius: 20px; background: #eee; }
-      .urgent { background: #fee4e2; color: #b42318; }
-      .high { background: #fff0d1; color: #946200; }
-      textarea { min-height: 80px; resize: vertical; }
-      .hidden { display: none; }
-      .bubble { padding: 10px; background: #f1f3f8; border-radius: 10px; margin: 8px 0; max-width: 85%; }
-      .bubble.moderator { margin-left: auto; background: #eeecff; }
+      body { margin: 0; background: var(--canvas); color: var(--ink); font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      button, input, select, textarea { font: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid rgba(91,75,216,.28); outline-offset: 2px; }
+      .topbar { min-height: 76px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(18px, 4vw, 52px); gap: 20px; }
+      .brand-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+      .brand-mark { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: linear-gradient(145deg, #7062ed, #4938c5); color: #fff; font-weight: 900; letter-spacing: -.06em; box-shadow: 0 7px 16px rgba(91,75,216,.22); }
+      .brand-name { font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+      .brand-subtitle { color: var(--muted); font-size: 12px; }
+      .topbar-right { display: flex; align-items: center; gap: 14px; }
+      .secure-label { display: inline-flex; align-items: center; gap: 7px; color: #4d8066; font-size: 12px; font-weight: 700; }
+      .secure-dot { width: 7px; height: 7px; border-radius: 50%; background: #48a878; }
+      .button { border: 0; border-radius: 10px; padding: 10px 15px; background: var(--brand); color: #fff; font-weight: 700; transition: background .15s, transform .15s; }
+      .button:hover { background: var(--brand-dark); }
+      .button:active { transform: translateY(1px); }
+      .button:disabled { opacity: .6; cursor: wait; }
+      .button-secondary { background: #f0f0f6; color: #46465e; }
+      .button-secondary:hover { background: #e6e5f0; }
+      .login { width: min(430px, calc(100% - 32px)); margin: 9vh auto; padding: 30px; }
+      .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); }
+      .login h1 { margin: 0 0 8px; font-size: 23px; letter-spacing: -.04em; }
+      .muted, small { color: var(--muted); }
+      .field { display: block; width: 100%; padding: 11px 13px; border: 1px solid #dedee9; border-radius: 10px; margin: 7px 0 17px; color: var(--ink); background: #fff; }
+      label { display: block; font-size: 12px; font-weight: 750; color: #55566f; }
+      .workspace { max-width: 1540px; margin: 0 auto; padding: 30px clamp(16px, 3vw, 42px) 48px; display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr); gap: 22px; align-items: start; }
+      .sidebar { padding: 20px; position: sticky; top: 20px; }
+      .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
+      .sidebar-heading h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+      .eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      .search-wrap { position: relative; margin-bottom: 12px; }
+      .search-wrap .field { margin: 0; padding-left: 37px; background: #fafaff; }
+      .search-icon { position: absolute; left: 13px; top: 10px; color: #8989a1; font-size: 16px; pointer-events: none; }
+      .case-list { max-height: calc(100vh - 300px); overflow: auto; padding-right: 3px; }
+      .case { display: block; width: 100%; text-align: left; color: var(--ink); background: #fff; border: 1px solid var(--line); margin: 9px 0; padding: 13px; border-radius: 12px; transition: border .15s, background .15s, box-shadow .15s; }
+      .case:hover { border-color: #c9c4f7; background: #fcfbff; }
+      .case.active { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 3px 0 var(--brand); }
+      .case p { margin: 7px 0 5px; font-size: 12px; }
+      .case small { font-size: 10px; }
+      .case-preview { line-height: 1.45; }
       .row { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-      .desc { white-space: pre-wrap; line-height: 1.6; background: #f7f8fb; padding: 14px; border-radius: 10px; }
-      .error { color: #b42318; }
-      #appError { margin: 0 auto; max-width: 1368px; padding: 0 16px; }
-      @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } .cases { max-height: 360px; overflow: auto; } }
+      .pill { display: inline-flex; align-items: center; width: fit-content; font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; border-radius: 30px; background: #f0f0f5; color: #626278; white-space: nowrap; }
+      .urgent { background: #ffe8e9; color: #b42335; }
+      .high { background: #fff2d9; color: #8c5b00; }
+      .content { min-width: 0; }
+      .page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin: 2px 0 20px; }
+      .page-heading h1 { margin: 3px 0 5px; font-size: clamp(24px, 3vw, 31px); line-height: 1.15; letter-spacing: -.05em; }
+      .page-heading p { margin: 0; color: var(--muted); }
+      .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+      .stat { padding: 16px 17px; min-height: 104px; }
+      .stat-label { color: var(--muted); font-size: 11px; font-weight: 700; }
+      .stat-value { display: block; margin-top: 7px; font-size: 27px; line-height: 1; font-weight: 850; letter-spacing: -.05em; }
+      .stat-hint { display: block; margin-top: 8px; color: #9999aa; font-size: 10px; }
+      .detail { padding: clamp(18px, 2.5vw, 28px); min-height: 430px; }
+      .detail h2 { margin: 0; font-size: 21px; letter-spacing: -.035em; }
+      .detail h3 { margin: 23px 0 10px; font-size: 13px; letter-spacing: -.01em; }
+      .detail section { border-top: 1px solid var(--line); padding-top: 2px; margin-top: 20px; }
+      .detail .desc { white-space: pre-wrap; line-height: 1.7; background: #f8f8fc; border: 1px solid #efeff5; padding: 15px; border-radius: 12px; }
+      .detail .field { max-width: 100%; }
+      .detail textarea { min-height: 92px; resize: vertical; }
+      .detail button { margin: 8px 8px 0 0; }
+      .detail button.alt { background: #f0effa; color: #4c43a2; }
+      .detail button.alt:hover { background: #e6e3fb; }
+      .bubble { padding: 12px 14px; background: #f3f3f8; border: 1px solid #ececf3; border-radius: 13px; margin: 9px 0; max-width: 86%; }
+      .bubble.moderator { margin-left: auto; background: #f0eeff; border-color: #e5e1ff; }
+      .bubble p { margin: 5px 0 0; white-space: pre-wrap; }
+      .error { color: var(--danger); font-weight: 600; }
+      #appError { max-width: 1540px; margin: 0 auto; padding: 0 24px; }
+      .empty { padding: 25px 12px; text-align: center; color: var(--muted); font-size: 12px; }
+      .hidden { display: none !important; }
+      @media (max-width: 980px) { .workspace { grid-template-columns: 285px minmax(0, 1fr); gap: 14px; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 720px) {
+        .topbar { min-height: 68px; padding: 0 16px; }
+        .secure-label { display: none; }
+        .workspace { display: flex; flex-direction: column; padding: 20px 13px 34px; }
+        .sidebar, .content { width: 100%; position: static; }
+        .case-list { max-height: 330px; }
+        .page-heading { align-items: flex-start; }
+        .page-heading .button { flex-shrink: 0; }
+        .stats { gap: 9px; }
+        .stat { min-height: 90px; padding: 13px; }
+        .stat-value { font-size: 23px; }
+      }
+      @media (max-width: 390px) { .brand-subtitle { display: none; } .page-heading { flex-direction: column; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
   </head>
   <body>
-    <header>
-      <div>
-        <div class="brand">PBP · Pause Before You Post</div>
-        <small>Central moderation workspace</small>
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-mark" aria-hidden="true">PBP</div>
+        <div>
+          <div class="brand-name">Pause Before You Post</div>
+          <div class="brand-subtitle">Moderator workspace</div>
+        </div>
       </div>
-      <button id="logout" class="alt hidden" type="button">Sign out</button>
+      <div class="topbar-right">
+        <span class="secure-label"><span class="secure-dot"></span> Secure staff area</span>
+        <button id="logout" class="button button-secondary hidden" type="button">Sign out</button>
+      </div>
     </header>
 
     <section id="login" class="panel login" aria-labelledby="loginTitle">
-      <h2 id="loginTitle">Moderator sign in</h2>
-      <p class="muted">Authorised staff only. Case actions are audited.</p>
+      <div class="eyebrow">Staff access</div>
+      <h1 id="loginTitle">Welcome back</h1>
+      <p class="muted">Sign in with your authorised moderator account to review reports and support the community.</p>
       <form id="loginForm">
-        <label for="email">Email</label>
+        <label for="email">Work email</label>
         <input class="field" id="email" type="email" autocomplete="username" required />
         <label for="password">Password</label>
         <input class="field" id="password" type="password" autocomplete="current-password" required />
-        <button type="submit">Sign in securely</button>
+        <button class="button" type="submit">Sign in securely</button>
       </form>
       <p id="loginError" class="error" role="alert"></p>
     </section>
 
     <p id="appError" class="error hidden" role="alert"></p>
-    <main id="app" class="wrap hidden">
-      <section class="panel cases" aria-labelledby="reportsTitle">
-        <div class="row">
-          <h2 id="reportsTitle">Reports</h2>
-          <button id="refresh" class="alt" type="button">Refresh</button>
+    <main id="app" class="workspace hidden">
+      <aside class="panel sidebar" aria-labelledby="reportsTitle">
+        <div class="sidebar-heading">
+          <div>
+            <div class="eyebrow">Case management</div>
+            <h2 id="reportsTitle">Reports</h2>
+          </div>
+          <button id="refresh" class="button button-secondary" type="button" aria-label="Refresh reports">↻</button>
+        </div>
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <label class="hidden" for="search">Search reports</label>
+          <input id="search" class="field" type="search" placeholder="Search reference or keyword…" autocomplete="off" />
         </div>
         <label for="filter">Filter by status</label>
         <select id="filter" class="field">
@@ -72,11 +160,27 @@
           <option>resolved</option>
           <option>closed</option>
         </select>
-        <div id="caseList"></div>
-      </section>
-      <section class="panel" id="detail" aria-live="polite" aria-labelledby="detailTitle">
-        <h2 id="detailTitle">Select a report</h2>
-        <p class="muted">Choose a case to review.</p>
+        <div id="caseList" class="case-list" aria-live="polite"></div>
+      </aside>
+
+      <section class="content" aria-label="Dashboard overview and selected report">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">Overview</div>
+            <h1>Good work starts with listening.</h1>
+            <p>Review reports carefully and keep every response respectful.</p>
+          </div>
+        </div>
+        <section class="stats" aria-label="Report summary">
+          <article class="panel stat"><span class="stat-label">Reports in view</span><strong class="stat-value" id="statTotal">—</strong><span class="stat-hint">Matching current filter</span></article>
+          <article class="panel stat"><span class="stat-label">Awaiting review</span><strong class="stat-value" id="statSubmitted">—</strong><span class="stat-hint">New submissions</span></article>
+          <article class="panel stat"><span class="stat-label">Under review</span><strong class="stat-value" id="statReview">—</strong><span class="stat-hint">Active cases</span></article>
+          <article class="panel stat"><span class="stat-label">High priority</span><strong class="stat-value" id="statPriority">—</strong><span class="stat-hint">Urgent or high urgency</span></article>
+        </section>
+        <section class="panel detail" id="detail" aria-live="polite" aria-labelledby="detailTitle">
+          <h2 id="detailTitle">Select a report</h2>
+          <p class="muted">Choose a case from the list to view its details and available actions.</p>
+        </section>
       </section>
     </main>
 
