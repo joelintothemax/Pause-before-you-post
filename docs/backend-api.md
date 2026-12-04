@@ -1,10 +1,12 @@
 # Backend API and security
 
-## Scope and verification status
+## Scope and live verification
 
-The Android app and moderator dashboard are configured to call Supabase Edge Functions in project `pimkmtudpdqunflyfrac`. This repository contains the clients but does not contain the Edge Function implementation or database migrations. The request shapes below are read from the current client code; they are not proof that the deployed handlers enforce the documented security controls. Verify the deployed functions, database policies, and Storage configuration before using real reports.
+The Android app and moderator dashboard call Supabase project `pimkmtudpdqunflyfrac`. On 2026-12-04, the live project was inspected read-only. It was active and healthy in `eu-west-1`; the deployed `anonymous-reports` and `moderator-api` functions were both active at version 7, with gateway `verify_jwt=false`. The moderator function still validates the Bearer token with `auth.getUser` and requires an active moderator record. The public reporter function is intentionally anonymous-facing.
 
-The Supabase project could not be inspected from the connected account during this review. Do not treat historical security statements in this document as a substitute for checking the live configuration.
+The live public schema has nine tables, all with RLS enabled and no direct RLS policies. Anonymous and moderator access therefore depends on the Edge Functions' service-role operations; do not add public table policies casually. Six migrations were present in the project, through `20261128180256 add_report_evidence_links`. The private `report-evidence` bucket has a 104,857,600-byte (100 MiB) limit and permits JPEG, PNG, WebP, MP4, QuickTime, and PDF.
+
+Supabase's security check reported leaked-password protection disabled. Its remediation guidance is at [Supabase Auth password security](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection). No production database, Auth, Storage, or function settings were changed during the review.
 
 ## Anonymous reporter API
 
@@ -20,11 +22,9 @@ Requests include the Supabase publishable key in `apikey` and `Authorization` he
 { "action": "categories" }
 ```
 
-The client expects category IDs, areas, and labels in the response.
-
 ### Submit and track
 
-The client sends `submit` with `area`, `category_id`, `description`, and `urgency`; the response is expected to contain a `reference_code` and a one-time `tracking_code`. `track` sends both values and expects report status and public updates.
+The client sends `submit` with `area`, `category_id`, `description`, and `urgency`; the response returns a one-time `tracking_code` with a `reference_code`. `track` sends both values to retrieve status and public updates.
 
 ```json
 {
@@ -46,11 +46,9 @@ The client sends `submit` with `area`, `category_id`, `description`, and `urgenc
 
 ### Evidence and messages
 
-The Android client sends `evidence_prepare` with `reference_code`, `tracking_code`, `file_name`, `content_type`, and `byte_size`. It expects a `signed_url` and `path`, uploads the file with HTTP `PUT`, then sends `evidence_complete` with the same credentials and `path`. Short URL expiry and access restrictions must be verified on the server.
+The Android client sends `evidence_prepare` with report credentials, filename, content type, and byte size. It expects a signed upload URL and path, uploads the file, then calls `evidence_complete`. Other actions add evidence links and exchange messages.
 
-The client also sends `link_add` with `reference_code`, `tracking_code`, an evidence `url`, and `label`; `message_list` with the two report credentials; and `message_send` with those credentials and a `message`.
-
-These actions describe only what the client requests. The deployed function must independently verify the tracking secret, enforce request and file limits, validate MIME and actual object metadata, constrain storage paths, keep evidence private/quarantined, and validate evidence links as absolute HTTPS URLs. The dashboard now refuses to create clickable links unless they use HTTPS, but this client-side check is not a replacement for server-side validation.
+The deployed v7 flow verifies the tracking secret and declared metadata, limits the bucket to 100 MiB, creates opaque upload paths, and marks completed objects `quarantined`. However, comparing Storage metadata with client-declared MIME/size is not content-signature validation. No malware scanner, sanitization, or image metadata stripping was found in the live function. Quarantined content is only exposed to authorized safeguarding leads/administrators for review; establish controlled scanning and staff procedures before accepting real reports.
 
 ## Moderator API
 
@@ -58,16 +56,22 @@ Endpoint:
 
 `POST https://pimkmtudpdqunflyfrac.supabase.co/functions/v1/moderator-api`
 
-The dashboard sends the publishable key in `apikey` and the signed-in staff member's Supabase access token in `Authorization: Bearer …`. Client actions currently include `me`, `list`, `detail`, `update`, `message_send`, `evidence_review`, and `link_review`.
+The dashboard sends the publishable key in `apikey` and the signed-in staff member's Supabase access token in `Authorization: Bearer …`. Actions include `me`, `list`, `detail`, `update`, `message_send`, `evidence_review`, and `link_review`. The deployed function checks the user session and active moderator role server-side; the browser must never receive the service-role key.
 
-The deployed function must authorize every action against an active moderator record and the required role, validate report IDs and state transitions, keep internal notes private to staff, and audit status, message, evidence, and link actions. The browser must never receive the service-role key.
+The deployed v7 `detail` action selected and returned `tracking_secret_hash` to moderators. The staged source in this branch removes that field from the select/response. The hash is not the plaintext tracking code, but it is unnecessary sensitive data.
 
-## Required deployment checks
+## Findings and staged changes
 
-- Restrict browser CORS to the exact deployed moderator dashboard origins. The Android app is a native client and does not require browser CORS; a wildcard policy is not an appropriate production allowlist.
-- Keep report and evidence data private by default. Anonymous reporter access should go through the Edge Functions, not direct table reads.
-- Confirm the tracking token is high-entropy, returned once, and stored only as a strong hash; apply server-side rate limits and fail closed if those checks fail.
-- Issue short-lived signed Storage URLs only after report-credential or staff-role authorization. Enforce upload size, content type, path, and completion checks on the server.
-- Quarantine uploads. Establish controlled malware scanning, image metadata handling, staff access procedures, and retention/deletion rules before real reports are accepted.
+The live v7 sources used `Access-Control-Allow-Origin: *` on both functions. This branch stages exact-origin CORS behavior using the `PBP_ALLOWED_ORIGINS` environment variable. **Before deploying either staged function, set that variable to a comma-separated list of exact origins** (scheme and host, no path), including the real moderator-dashboard production origin and any approved preview origins. No production origin was guessed. The Android native client does not require browser CORS. CORS is not an authorization mechanism.
 
-Earlier project notes describe rate limits, hashed tracking tokens, RLS, and audit logging, but the relevant server implementation is not versioned here and could not be independently checked in this review. This remains a development integration, not a production safeguarding certification.
+The live `evidence_prepare` action had no rate limit. This branch stages a limit of five valid evidence-preparation attempts per fingerprint per 15-minute window. Applying it requires the included migration to add `evidence_prepare` to the existing counter constraint and RPC. The check fails closed if the RPC errors.
+
+Audit-log inserts are unchecked in the deployed functions. Several moderator mutations and their audit insert are separate requests; `moderator-api` can update report status before a report-update or audit insert fails. This is a transactional integrity gap and is **not fixed** in this staged change. It needs transaction-safe database RPCs for the affected mutations, not only an error check after the fact.
+
+The live Auth leaked-password protection warning is **not changed** by this branch. Enable it in Supabase Auth settings and validate the effect on signup/password changes before treating the warning as resolved.
+
+## Deployment and safeguarding cautions
+
+This repository previously contained no Edge Function source or migration history, while the live project already has six migrations. The staged function files are a versioned copy of the inspected v7 behavior with limited changes; the new migration is not yet applied. Recover/reconcile the six historical migrations before relying on `supabase db push`; do not assume this partial migration directory is a complete deployable history.
+
+The live evidence bucket is private and capped at 100 MiB. The six live migrations and zero direct public RLS policies were verified separately from this branch. Keep report data private and continue routing access through authenticated/credential-checked functions. No function deployment, migration, Auth setting, Storage setting, merge, or production rollout is performed by this change alone.
