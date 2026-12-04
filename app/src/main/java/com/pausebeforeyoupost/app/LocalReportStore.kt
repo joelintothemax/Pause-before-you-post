@@ -191,7 +191,7 @@ internal object LocalReportStore {
             codec(context, id, createKey = false).decrypt(file, output)
             output.toByteArray()
         }
-        val json = JSONObject(bytes.toString(Charsets.UTF_8.name()))
+        val json = JSONObject(bytes.toString(Charsets.UTF_8))
         val filesJson = json.optJSONArray("evidenceFiles") ?: JSONArray()
         val files = (0 until filesJson.length()).mapNotNull { index ->
             val item = filesJson.optJSONObject(index) ?: return@mapNotNull null
