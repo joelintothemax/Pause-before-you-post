@@ -319,7 +319,29 @@ function renderEvidence(evidenceItems, links, reportId) {
       "muted",
     ));
 
-    if (evidence.upload_state === "pending") item.append(makeElement("span", " Upload not finalized yet. The reporter may need to retry the upload.", "muted"));
+    if (evidence.upload_state === "pending") {
+      item.append(makeElement("span", " Upload not finalized yet. The reporter may need to retry the upload.", "muted"));
+    }
+    if (evidence.upload_state === "quarantined") {
+      item.append(makeElement("span", " Held for safeguarding review. Image previews stay disabled until the evidence is approved.", "muted"));
+    }
+    const imageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    if (evidence.upload_state === "approved" && imageTypes.has(String(evidence.content_type || "").toLowerCase()) && evidence.download_url) {
+      const previewUrl = safeHttpsUrl(evidence.download_url);
+      if (previewUrl) {
+        const preview = document.createElement("img");
+        preview.className = "evidence-preview";
+        preview.src = previewUrl;
+        preview.alt = `Approved evidence preview: ${evidence.original_filename || "image"}`;
+        preview.loading = "lazy";
+        preview.decoding = "async";
+        preview.referrerPolicy = "no-referrer";
+        preview.addEventListener("error", () => {
+          preview.replaceWith(makeElement("span", "Preview link expired or unavailable. Refresh this report to request a new secure link.", "muted"));
+        }, { once: true });
+        item.append(preview);
+      }
+    }
     if (evidence.download_url) appendSafeLink(item, evidence.download_url, " Open approved evidence");
     if (evidence.quarantine_url) appendSafeLink(item, evidence.quarantine_url, " Download for controlled safety scan");
 
