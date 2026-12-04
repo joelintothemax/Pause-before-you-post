@@ -1,6 +1,7 @@
 import { safeHttpsUrl } from "./security.js";
 import { createClient } from "@supabase/supabase-js";
 import { createLatestRequestGate, createSingleFlightAction } from "./single-flight.js";
+import { filterReports, summarizeReports } from "./report-view-model.js";
 
 const SUPABASE_URL = "https://pimkmtudpdqunflyfrac.supabase.co";
 const SUPABASE_KEY = "sb_publishable_akqxl8cDFy_-kN74bkhN1A_sqfZtVyT";
@@ -115,6 +116,8 @@ function resetDetailPanel() {
 
 function clearCaseData() {
   selectedReportId = null;
+  reportsCache = [];
+  updateDashboardStats([]);
   byId("caseList").replaceChildren();
   resetDetailPanel();
 }
@@ -164,21 +167,17 @@ function makeDecisionButtons(parent, decisions, action) {
 }
 
 function updateDashboardStats(reports) {
-  byId("statTotal").textContent = String(reports.length);
-  byId("statSubmitted").textContent = String(reports.filter((report) => report.status === "submitted").length);
-  byId("statReview").textContent = String(reports.filter((report) => report.status === "under_review").length);
-  byId("statPriority").textContent = String(reports.filter((report) => ["urgent", "high"].includes(report.urgency)).length);
+  const summary = summarizeReports(reports);
+  byId("statTotal").textContent = String(summary.total);
+  byId("statSubmitted").textContent = String(summary.submitted);
+  byId("statReview").textContent = String(summary.underReview);
+  byId("statPriority").textContent = String(summary.highPriority);
 }
 
 function renderCaseList() {
   const caseList = byId("caseList");
   const query = byId("search").value.trim().toLowerCase();
-  const reports = reportsCache;
-  const filtered = reports.filter((report) => {
-    const searchable = [report.reference_code, report.description, report.area, report.report_categories?.label, report.status]
-      .filter(Boolean).join(" ").toLowerCase();
-    return searchable.includes(query);
-  });
+  const filtered = filterReports(reportsCache, query);
   caseList.replaceChildren();
 
   if (!filtered.length) {
