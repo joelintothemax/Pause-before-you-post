@@ -146,6 +146,26 @@ function addLabeledControl(parent, labelText, control, id) {
   parent.append(label, control);
 }
 
+
+async function copyText(value) {
+  const text = String(value || "").trim();
+  if (!text) throw new Error("Nothing to copy.");
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const field = makeElement("textarea");
+  field.value = text;
+  field.setAttribute("readonly", "");
+  field.style.position = "fixed";
+  field.style.opacity = "0";
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand("copy");
+  field.remove();
+  if (!copied) throw new Error("Clipboard access is unavailable in this browser.");
+}
+
 function appendSafeLink(parent, value, label) {
   const href = safeHttpsUrl(value);
   if (!href) {
@@ -240,6 +260,7 @@ function renderEvidence(evidenceItems, links, reportId) {
       `${evidence.original_filename || "Evidence"} · ${evidence.content_type || "unknown type"} · ${evidence.upload_state || "unknown state"}`,
     );
 
+    if (evidence.upload_state === "pending") item.append(makeElement("span", " Upload not finalized yet. The reporter may need to retry the upload.", "muted"));
     if (evidence.download_url) appendSafeLink(item, evidence.download_url, " Open approved evidence");
     if (evidence.quarantine_url) appendSafeLink(item, evidence.quarantine_url, " Download for controlled safety scan");
 
@@ -325,6 +346,7 @@ async function openReport(reportId) {
   const reportTitle = makeElement("h2", report.reference_code || "Report details");
   reportTitle.id = "detailTitle";
   headingRow.append(reportTitle);
+  addButton(headingRow, "Copy reference", () => copyText(report.reference_code), "alt");
   const urgency = makeElement("span", report.urgency || "unknown", "pill");
   const urgencyStyle = urgencyClass(report.urgency);
   if (urgencyStyle) urgency.classList.add(urgencyStyle);
