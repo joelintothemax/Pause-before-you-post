@@ -77,6 +77,15 @@ function formattedDate(value) {
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
 }
 
+function formattedBytes(value) {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes < 0) return "Size unavailable";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
 function urgencyClass(urgency) {
   if (urgency === "urgent") return "urgent";
   if (urgency === "high") return "high";
@@ -253,12 +262,28 @@ async function refresh() {
 
 function renderEvidence(evidenceItems, links, reportId) {
   const evidenceList = document.createElement("div");
+  const files = evidenceItems || [];
+  const evidenceLinks = links || [];
 
-  for (const evidence of evidenceItems || []) {
+  if (!files.length && !evidenceLinks.length) {
+    evidenceList.append(makeElement("p", "No evidence has been attached to this report.", "muted"));
+  }
+
+  for (const evidence of files) {
     const item = makeElement(
-      "p",
-      `${evidence.original_filename || "Evidence"} · ${evidence.content_type || "unknown type"} · ${evidence.upload_state || "unknown state"}`,
+      "div",
+      undefined,
+      "evidence-item",
     );
+    item.append(makeElement(
+      "p",
+      `${evidence.original_filename || "Evidence"} · ${evidence.content_type || "unknown type"} · ${formattedBytes(evidence.byte_size)}`,
+    ));
+    item.append(makeElement(
+      "small",
+      `Upload status: ${String(evidence.upload_state || "unknown").replaceAll("_", " ")} · Added ${formattedDate(evidence.created_at)}`,
+      "muted",
+    ));
 
     if (evidence.upload_state === "pending") item.append(makeElement("span", " Upload not finalized yet. The reporter may need to retry the upload.", "muted"));
     if (evidence.download_url) appendSafeLink(item, evidence.download_url, " Open approved evidence");
@@ -277,7 +302,7 @@ function renderEvidence(evidenceItems, links, reportId) {
     evidenceList.append(item);
   }
 
-  for (const link of links || []) {
+  for (const link of evidenceLinks) {
     const item = document.createElement("p");
     item.textContent = `${link.label || "Evidence link"} · ${link.review_state || "unknown state"} · ${link.url || ""}`;
 
@@ -351,9 +376,22 @@ async function openReport(reportId) {
   const urgencyStyle = urgencyClass(report.urgency);
   if (urgencyStyle) urgency.classList.add(urgencyStyle);
   headingRow.append(urgency);
-  panel.append(headingRow, makeElement("p", `${report.area || "Unknown area"} · ${formattedDate(report.created_at)}`, "muted"));
+  panel.append(headingRow, makeElement("p", `${report.area || "Unknown area"} · Submitted ${formattedDate(report.created_at)}`, "muted"));
 
-  addSection(panel, "Incident description", makeElement("div", report.description || "", "desc"));
+  const context = document.createElement("dl");
+  context.className = "report-context";
+  const contextItems = [
+    ["Incident date", report.incident_date ? formattedDate(report.incident_date) : "Not provided"],
+    ["School / organisation", report.school_or_organization || "Not provided"],
+    ["Social platform", report.social_platform || "Not provided"],
+  ];
+  for (const [label, value] of contextItems) {
+    const term = makeElement("dt", label);
+    const description = makeElement("dd", value);
+    context.append(term, description);
+  }
+  addSection(panel, "Report information", context);
+  addSection(panel, "Incident description", makeElement("div", report.description || "No description provided.", "desc"));
   addSection(panel, "Evidence", renderEvidence(detail.evidence, detail.links, reportId));
 
   const status = document.createElement("select");
@@ -413,7 +451,9 @@ async function sync() {
 
   if (session) {
     try {
-      await call({ action: "me" });
+      const identity = await call({ action: "me" });
+      const moderator = identity.moderator || {};
+      byId("moderatorIdentity").textContent = [moderator.name, moderator.role?.replaceAll("_", " ")].filter(Boolean).join(" · ");
     } catch (error) {
       if (requestAuthGeneration !== authGeneration) return;
       throw error;
@@ -421,6 +461,7 @@ async function sync() {
     if (requestAuthGeneration !== authGeneration) return;
     await refresh();
   } else {
+    byId("moderatorIdentity").textContent = "";
     listRequests.invalidate();
     detailRequests.invalidate();
     clearCaseData();
