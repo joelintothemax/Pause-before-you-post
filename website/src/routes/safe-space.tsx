@@ -7,7 +7,7 @@ import { PageHeader, Section, seo } from "@/components/site/PageHeader";
 import { publishedMediaQuery, type SiteMedia } from "@/lib/site-content";
 
 export const Route = createFileRoute("/safe-space")({
-  head: () => seo("Our Safe Space — PBUP", "Approved campaign photos, videos, events and positive community stories from PBUP."),
+  head: () => seo("Our Safe Space — PBUP", "Explore approved Pause Before You Post campaign photos, videos, events and positive stories from a kinder online community.", "/safe-space"),
   loader: ({ context }) => context.queryClient.ensureQueryData(publishedMediaQuery),
   component: SafeSpace,
 });
