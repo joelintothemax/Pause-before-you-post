@@ -23,10 +23,16 @@ function TakeAction() {
       topic: f.get("topic"), message: f.get("message"), consent: f.get("consent") === "on",
     });
     if (!parsed.success) { toast.error(parsed.error.issues[0]?.message ?? "Please check the form"); return; }
+    const form = e.currentTarget;
     setBusy(true);
-    const r = await submitContact(parsed.data);
-    setBusy(false);
-    if (r.ok) { toast.success("Thanks — we'll be in touch."); e.currentTarget.reset(); } else toast.error(r.message);
+    try {
+      const r = await submitContact(parsed.data);
+      if (r.ok) { toast.success("Thanks — we'll be in touch."); form.reset(); } else toast.error(r.message);
+    } catch {
+      toast.error("Your message didn't send. Please try again shortly.");
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <>
