@@ -15,6 +15,31 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { Toaster } from "@/components/ui/sonner";
 
+const SITE_URL = "https://pause-before-you-post-website.netlify.app";
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "Pause Before You Post",
+      alternateName: "PBUP",
+      url: SITE_URL,
+      description: "A Nigerian campaign promoting responsible online behaviour, cyberbullying awareness and safer digital communities.",
+      logo: `${SITE_URL}/favicon.svg`,
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: "Pause Before You Post",
+      alternateName: "PBUP",
+      url: SITE_URL,
+      inLanguage: "en-NG",
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+  ],
+};
+
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -74,25 +99,24 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Pause Before You Post (PBUP)" },
-      { name: "description", content: "A Nigerian campaign for safer, kinder social media use and support for people affected by cyberbullying." },
+      { title: "Pause Before You Post (PBUP) | Cyberbullying Awareness in Nigeria" },
+      { name: "description", content: "Pause Before You Post (PBUP) is a Nigerian campaign promoting cyberbullying awareness, safer social media habits and support for people affected by online bullying." },
       { name: "author", content: "Pause Before You Post" },
-      { property: "og:title", content: "Pause Before You Post (PBUP)" },
-      { property: "og:description", content: "A Nigerian campaign for safer, kinder social media use and support for people affected by cyberbullying." },
+      { name: "robots", content: "index, follow, max-image-preview:large" },
+      { property: "og:title", content: "Pause Before You Post (PBUP) | Cyberbullying Awareness in Nigeria" },
+      { property: "og:description", content: "Promoting cyberbullying awareness, safer social media habits and kinder online communities across Nigeria." },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:url", content: SITE_URL },
+      { property: "og:site_name", content: "Pause Before You Post" },
+      { property: "og:locale", content: "en_NG" },
+      { name: "twitter:card", content: "summary" },
     ],
     links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
+      { rel: "canonical", href: SITE_URL },
+      { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -101,6 +125,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600&display=swap",
       },
     ],
+    scripts: [{ type: "application/ld+json", children: JSON.stringify(structuredData) }],
   }),
   shellComponent: RootShell,
   component: RootComponent,
@@ -127,7 +152,6 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground">
         Skip to content
       </a>
