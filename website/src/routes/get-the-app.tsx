@@ -12,7 +12,8 @@ export const Route = createFileRoute("/get-the-app")({
   head: () =>
     seo(
       "Get the PBUP App — Android",
-      "Download the Pause Before You Post Android app. Report cyberbullying anonymously and track your report privately.",
+      "Download the Pause Before You Post Android app in Nigeria. Learn how to report cyberbullying anonymously and track your report privately.",
+      "/get-the-app",
     ),
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(androidAppUrlQuery),
