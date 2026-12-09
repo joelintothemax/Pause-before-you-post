@@ -12,3 +12,5 @@ Allow: /
 
 User-agent: *
 Allow: /
+
+Sitemap: https://pause-before-you-post-website.netlify.app/sitemap.xml
