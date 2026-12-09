@@ -5,7 +5,7 @@ import { PageHeader, Section, seo } from "@/components/site/PageHeader";
 import { contactSchema, submitContact } from "@/lib/site-content";
 
 export const Route = createFileRoute("/take-action")({
-  head: () => seo("Take Action & Contact — PBUP", "Bring PBUP to your school or community, share the message, or get in touch."),
+  head: () => seo("Take Action & Contact — PBUP", "Bring the Pause Before You Post cyberbullying awareness campaign to your school or community in Nigeria.", "/take-action"),
   component: TakeAction,
 });
 
