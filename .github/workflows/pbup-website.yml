@@ -1,0 +1,37 @@
+name: PBUP public website
+
+on:
+  push:
+    branches:
+      - feature/pbup-public-campaign-website
+    paths:
+      - "website/**"
+      - ".github/workflows/pbup-website.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/pbup-website.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: Run website tests
+        run: npm test
+      - name: Build production website
+        run: npm run build
