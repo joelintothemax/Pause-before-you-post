@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+const SITE_URL = "https://pause-before-you-post-website.netlify.app";
+
 export function PageHeader({ eyebrow, title, children }: { eyebrow: string; title: ReactNode; children?: ReactNode }) {
   return (
     <section className="border-b border-border bg-muted/50">
@@ -25,15 +27,23 @@ export function GuidanceNote({ children }: { children: ReactNode }) {
   );
 }
 
-export function seo(title: string, description: string) {
+export function seo(title: string, description: string, path = "/") {
+  const canonical = `${SITE_URL}${path}`;
   return {
     meta: [
       { title },
       { name: "description", content: description },
+      { name: "robots", content: "index, follow, max-image-preview:large" },
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:url", content: canonical },
+      { property: "og:site_name", content: "Pause Before You Post" },
+      { property: "og:locale", content: "en_NG" },
+      { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: title },
+      { name: "twitter:description", content: description },
     ],
+    links: [{ rel: "canonical", href: canonical }],
   };
 }
