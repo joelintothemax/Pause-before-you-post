@@ -3,7 +3,7 @@ import { ArrowRight, Eye, HeartHandshake, MessageCircleOff, ShieldCheck, Smartph
 import { Section, seo } from "@/components/site/PageHeader";
 
 export const Route = createFileRoute("/")({
-  head: () => seo("Pause Before You Post — Think. Care. Then post.", "PBUP is a Nigerian campaign promoting responsible online behaviour and supporting people affected by cyberbullying."),
+  head: () => seo("Pause Before You Post — Think. Care. Then post.", "PBUP is a Nigerian campaign promoting responsible online behaviour and supporting people affected by cyberbullying.", "/"),
   component: Home,
 });
 
