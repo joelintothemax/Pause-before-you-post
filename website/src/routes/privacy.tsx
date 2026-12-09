@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader, Section, seo } from "@/components/site/PageHeader";
 
 export const Route = createFileRoute("/privacy")({
-  head: () => seo("Privacy & Safeguarding — PBUP", "What the PBUP website collects, how the safe space is moderated, and how confidential reports are kept separate."),
+  head: () => seo("Privacy & Safeguarding — PBUP", "Read how Pause Before You Post protects contact-form information, moderates public content and keeps cyberbullying reports confidential.", "/privacy"),
   component: Privacy,
 });
 
