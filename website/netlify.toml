@@ -1,4 +1,3 @@
 [build]
   command = "npm run build"
-  # Publish the generated browser assets, including the compiled stylesheet and scripts.
-  publish = "dist/client"
+  publish = "dist"
