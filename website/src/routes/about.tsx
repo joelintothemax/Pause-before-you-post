@@ -3,7 +3,7 @@ import { Globe2, Lock } from "lucide-react";
 import { PageHeader, Section, seo } from "@/components/site/PageHeader";
 
 export const Route = createFileRoute("/about")({
-  head: () => seo("About PBUP — Pause Before You Post", "Our mission, values and how PBUP's anonymous reporting and central moderation work."),
+  head: () => seo("About PBUP — Pause Before You Post", "Learn about PBUP, a Nigerian campaign for cyberbullying prevention, safer social media and confidential anonymous reporting.", "/about"),
   component: About,
 });
 
