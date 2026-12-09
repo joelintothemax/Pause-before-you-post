@@ -106,6 +106,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "description", content: "Pause Before You Post (PBUP) is a Nigerian campaign promoting cyberbullying awareness, safer social media habits and support for people affected by online bullying." },
       { name: "author", content: "Pause Before You Post" },
       { name: "robots", content: "index, follow, max-image-preview:large" },
+      { name: "google-site-verification", content: "15esludIqfVHXvVR-CzD9loit4RDRPjig--W1ergF7s" },
       { property: "og:title", content: "Pause Before You Post (PBUP) | Cyberbullying Awareness in Nigeria" },
       { property: "og:description", content: "Promoting cyberbullying awareness, safer social media habits and kinder online communities across Nigeria." },
       { property: "og:type", content: "website" },
