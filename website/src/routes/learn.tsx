@@ -3,7 +3,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { GuidanceNote, PageHeader, Section, seo } from "@/components/site/PageHeader";
 
 export const Route = createFileRoute("/learn")({
-  head: () => seo("Fight Cyberbullying — PBUP guidance", "Practical guidance: recognise cyberbullying, what to do if targeted, how to help a friend, and posting tips."),
+  head: () => seo("Fight Cyberbullying — PBUP guidance", "Practical cyberbullying guidance for students in Nigeria: recognise online bullying, protect yourself, support a friend and report safely.", "/learn"),
   component: Learn,
 });
 
