@@ -37,6 +37,11 @@ export function SiteFooter() {
           <p>© {new Date().getFullYear()} Pause Before You Post. Not against social media — for using it well.</p>
           <p>Reports are made only through the PBUP Android app, never on this website.</p>
         </div>
+        <p className="mx-auto max-w-6xl px-4 pb-5 text-center text-xs text-secondary-foreground/50 sm:px-6">
+          Website credits: <span className="text-secondary-foreground/70">Frontend — Emelike Emmanuel</span>
+          <span className="mx-2">·</span>
+          <span className="text-secondary-foreground/70">Backend — Thomas Sewanu</span>
+        </p>
       </div>
     </footer>
   );
